@@ -1,0 +1,7 @@
+lightgbm
+pandas
+scikit-learn
+fastapi
+uvicorn
+httpx
+pytest

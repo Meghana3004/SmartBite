@@ -1,1 +1,14 @@
-/* You can add global styles to this file, and also import other style files */
+body { font-family: system-ui, sans-serif; margin: 0; color: #1f2430; background: #faf8f5; }
+header { padding: 12px 20px; background: #fff; border-bottom: 1px solid #e7e2da; justify-content: space-between; }
+main { max-width: 640px; margin: 0 auto; padding: 20px; }
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.card { display: flex; flex-direction: column; gap: 6px; padding: 14px; margin-bottom: 12px; background: #fff;
+  border: 1px solid #e7e2da; border-radius: 10px; color: inherit; text-decoration: none;
+  &.row { flex-direction: row; justify-content: space-between; }
+  span { display: block; } }
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; }
+input { padding: 8px; border: 1px solid #c9c3b8; border-radius: 6px; font: inherit; }
+button { padding: 8px 14px; border: 0; border-radius: 6px; background: #b4441f; color: #fff; font: inherit; cursor: pointer;
+  &:disabled { opacity: .4; cursor: default; } }
+.error { color: #b00020; }

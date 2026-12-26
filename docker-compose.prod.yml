@@ -1,0 +1,37 @@
+# Full stack on one machine: docker compose -f docker-compose.prod.yml up -d --build
+# Needs JWT_SECRET, DEVICE_KEY and DB_PASSWORD in a .env file beside this one.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: smartbite
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: smartbite
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "smartbite"]
+      interval: 5s
+      retries: 10
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://smartbite:${DB_PASSWORD}@db:5432/smartbite
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      DEVICE_KEY: ${DEVICE_KEY:?set DEVICE_KEY}
+      OLLAMA_URL: http://ollama:11434
+      ML_URL: http://ml:8000
+      TRUST_PROXY: "1"
+    depends_on:
+      db: { condition: service_healthy }
+  ml:
+    build: ./ml
+  ollama:
+    image: ollama/ollama
+    volumes: [models:/root/.ollama]
+  web:
+    build: ./frontend
+    ports: ["80:80"]
+    depends_on: [api]
+volumes:
+  dbdata:
+  models:
