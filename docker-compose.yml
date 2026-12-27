@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: smartbite
       POSTGRES_PASSWORD: smartbite   # local development only
       POSTGRES_DB: smartbite
-    ports: ["127.0.0.1:5432:5432"]
+    ports: ["127.0.0.1:5440:5432"]
     volumes: [dbdata:/var/lib/postgresql/data]
 volumes:
   dbdata:

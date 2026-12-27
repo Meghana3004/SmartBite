@@ -10,31 +10,74 @@ Angular 21 ── Express 5 API (Node, TypeScript) ── PostgreSQL + pgvector
 camera ── YOLOv8 script ── person count ──> API
 ```
 
-## Run locally
-Needs Node 22.12+, Python 3.11+, Docker and [Ollama](https://ollama.com).
+## Run locally (Windows, Command Prompt)
+Needs Node 22.12+, Docker Desktop, [Ollama](https://ollama.com) and, for the camera script, Python 3.11+.
+Run each block from the project root.
 
-```bash
-ollama pull llama3.2 && ollama pull nomic-embed-text
+### 1. Models and database
+```bat
+ollama pull llama3.2
+ollama pull nomic-embed-text
 docker compose up -d
+docker compose ps
+```
+Wait until `db` shows **Up**. In `docker compose ps`, the number before `->5432` is the port to use in `DATABASE_URL`.
 
+### 2. Backend
+```bat
 cd backend
-cp .env.example .env      # set JWT_SECRET and DEVICE_KEY
-npm install && npm run db:migrate && npm run db:seed && npm run db:embed
+copy .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+notepad .env
+```
+Copy `.env.example` only once, or you will overwrite your settings. In `.env`, set `JWT_SECRET` to the generated value (required). Set `DEVICE_KEY` to a second generated value if you will use the camera.
+
+```bat
+npm install
+npm run db:migrate
+npm run db:seed
+npm run db:embed
 npm run dev
-
-cd ../ml                  # new terminal
-pip install -r requirements.txt && python train.py
-uvicorn main:app --port 8000
-
-cd ../frontend            # new terminal
-npm install && npm start  # http://localhost:4200
-
-cd ../vision              # optional, new terminal
-pip install -r requirements.txt
-DEVICE_KEY=<same as backend> python detector.py
 ```
 
-Demo logins (password `demo1234`): `employee@demo.test`, `south@demo.test`, `grill@demo.test`.
+### 3. Forecast service (in Docker)
+```bat
+docker build -t smartbite-ml .\ml
+docker run -d --name smartbite-ml -p 127.0.0.1:8000:8000 smartbite-ml
+curl "http://localhost:8000/forecast?date=2026-12-28&item=Idli%20Sambar"
+docker run --rm smartbite-ml cat metrics.json
+```
+The build trains the model. Next time, use `docker start smartbite-ml`. After changing code in `ml`, run `docker rm -f smartbite-ml`, then build and run again.
+
+### 4. Frontend (new terminal)
+```bat
+cd frontend
+npm install
+npm start
+```
+Open http://localhost:4200. Demo logins (password `demo1234`): `employee@demo.test`, `south@demo.test`, `grill@demo.test`.
+
+### 5. Camera (optional, new terminal)
+```bat
+cd vision
+py -m pip install -r requirements.txt
+set DEVICE_KEY=<same value as backend\.env, no quotes>
+py detector.py
+```
+Next time, run only the `set` and `py detector.py` lines. Press Ctrl+C to stop.
+
+### macOS / Linux differences
+Use `cp` instead of `copy`, `export DEVICE_KEY=<value>` instead of `set`, and `python3` instead of `py`.
+
+## Troubleshooting
+| Error | Fix |
+|---|---|
+| `ports are not available` | Change the left port in `docker-compose.yml`, and the port in `DATABASE_URL` to match |
+| `password authentication failed` | `DATABASE_URL` probably points to another PostgreSQL. Check the port |
+| `'pip' is not recognized` | Use `py -m pip` |
+| `No matching distribution found for torch` | Install Python 3.12, then use `py -3.12` in place of `py` for both camera commands |
+| `Application Control policy has blocked this file` | A Windows security policy. On a work laptop, ask IT or use a personal machine |
+| Camera script gets `401` | `DEVICE_KEY` differs from the backend's. Fix it and restart the backend |
 
 ## Design decisions
 | Problem | Approach |
@@ -49,7 +92,7 @@ Demo logins (password `demo1234`): `employee@demo.test`, `south@demo.test`, `gri
 ## Tests and evaluation
 - `cd backend && npm test`: ordering races, access control, AI guard rails (with a stand-in model)
 - `cd backend && npm run eval`: assistant hit rate and latency with real Ollama
-- `cd ml && pytest`
+- `cd ml && pytest` (needs the Python packages installed and `python train.py` run first)
 
 ### Forecast, last 60 days held out (synthetic data)
 | Method | Mean absolute error |
