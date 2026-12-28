@@ -98,12 +98,13 @@
       </div>
       
       <p *ngIf="error" class="text-red-600 text-sm mb-3">{{ error }}</p>
+      <p class="text-xs text-gray-500 mb-3">Secure test checkout. Orders from different shops are paid separately; each shop's items leave the cart only after payment is confirmed.</p>
       <div class="space-y-3">
         <button 
           (click)="placeOrder()" [disabled]="placing"
           style="background:linear-gradient(90deg, #3DCD58, #2E8B3E)"
           class="w-full hover:from-green-600 hover:to-emerald-700 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 hover:scale-105 active:scale-95 shadow-lg">
-          {{ placing ? 'Placing…' : 'Place Order' }}
+          {{ placing ? 'Preparing secure checkout…' : 'Pay securely' }}
         </button>
         
         <button 

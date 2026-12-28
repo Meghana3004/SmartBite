@@ -12,7 +12,7 @@ export interface MenuItem {
 }
 export interface ApiOrder {
   id: number;
-  status: 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'CANCELLED';
+  status: 'AWAITING_PAYMENT' | 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'CANCELLED';
   totalPaise: number;
   pickupCode?: string;
   createdAt: string;

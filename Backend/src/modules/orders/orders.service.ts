@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import { pool, transaction } from '../../lib/db';
 import { HttpError } from '../../lib/errors';
 
@@ -9,7 +8,9 @@ async function findOrders(where: string, params: unknown[]) {
   const { rows } = await pool.query(
     `SELECT o.id, o.status, o.total_paise AS "totalPaise", o.pickup_code AS "pickupCode",
             o.created_at AS "createdAt", s.name AS "shopName", o.shop_id AS "shopId",
-            (o.status = 'PLACED') AND o.created_at > now() - interval '60 seconds' AS "canCancel",
+            (o.status = 'PLACED')
+              AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id=o.id AND p.status='PAID')
+              AND o.created_at > now() - interval '60 seconds' AS "canCancel",
             greatest(0, ceil(60 - extract(epoch FROM now() - o.created_at)))::int AS "cancelSeconds",
             (SELECT count(*)::int FROM orders q WHERE q.shop_id = o.shop_id
                AND (q.created_at, q.id) <= (o.created_at, o.id)
@@ -29,61 +30,15 @@ async function findOrders(where: string, params: unknown[]) {
   return rows;
 }
 
-export async function placeOrder(userId: number, shopId: number, lines: OrderLine[], idempotencyKey: string) {
-  const findExisting = async () =>
-    (await findOrders('o.user_id = $1 AND o.idempotency_key = $2', [userId, idempotencyKey]))[0];
-
-  const existing = await findExisting();
-  if (existing) return existing;
-
-  // Merge duplicates, and lock rows in a fixed order to avoid deadlocks.
-  const quantities = new Map<number, number>();
-  for (const l of lines) quantities.set(l.menuItemId, (quantities.get(l.menuItemId) ?? 0) + l.quantity);
-  const sorted = [...quantities].sort(([a], [b]) => a - b);
-
-  try {
-    await transaction(async (db) => {
-      const priced: [number, number, number][] = [];
-      for (const [menuItemId, quantity] of sorted) {
-        // The stock check and decrement are one statement, so stock cannot go negative.
-        const { rows } = await db.query(
-          `UPDATE menu_items SET stock = stock - $1
-           WHERE id = $2 AND shop_id = $3 AND stock >= $1 AND is_available
-           RETURNING price_paise`,
-          [quantity, menuItemId, shopId],
-        );
-        if (!rows[0]) throw new HttpError(409, 'An item is unavailable or out of stock');
-        priced.push([menuItemId, quantity, rows[0].price_paise]); // price comes from the database
-      }
-      const total = priced.reduce((sum, [, quantity, price]) => sum + quantity * price, 0);
-      const pickupCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const { rows } = await db.query(
-        `INSERT INTO orders (user_id, shop_id, total_paise, pickup_code, idempotency_key)
-         VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-        [userId, shopId, total, pickupCode, idempotencyKey],
-      );
-      for (const line of priced) {
-        await db.query(
-          'INSERT INTO order_items (order_id, menu_item_id, quantity, price_paise) VALUES ($1,$2,$3,$4)',
-          [rows[0].id, ...line],
-        );
-      }
-    });
-  } catch (error) {
-    // A parallel retry with the same key may have won the race.
-    const winner = await findExisting();
-    if (winner) return winner;
-    throw error;
-  }
-  return findExisting();
-}
-
 export const listMine = (userId: number) => findOrders('o.user_id = $1', [userId]);
 
 export async function cancelOrder(userId: number, id: number) {
   await transaction(async (db) => {
     const { rowCount } = await db.query(
-      `UPDATE orders SET status = 'CANCELLED' WHERE id = $1 AND user_id = $2 AND status = 'PLACED' AND created_at > now() - interval '60 seconds'`,
+      `UPDATE orders SET status = 'CANCELLED'
+       WHERE id = $1 AND user_id = $2 AND status = 'PLACED'
+         AND created_at > now() - interval '60 seconds'
+         AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id=orders.id AND p.status='PAID')`,
       [id, userId],
     );
     if (!rowCount) throw new HttpError(409, 'Order cannot be cancelled');

@@ -51,7 +51,7 @@ test('vendors can edit only their own menu and pause an item', async () => {
     .set('Authorization', employee)
     .set('Idempotency-Key', randomUUID())
     .send({ shopId, items: [{ menuItemId: itemId, quantity: 1 }] });
-  assert.equal(unavailableOrder.status, 409);
+  assert.equal(unavailableOrder.status, 410);
 
   await pool.query('UPDATE menu_items SET stock=50,is_available=true WHERE id=$1', [itemId]);
 });

@@ -11,15 +11,8 @@ const id = z.coerce.number().int().positive();
 export const ordersRouter = Router();
 ordersRouter.use(requireRole('EMPLOYEE'));
 
-const newOrder = z.object({
-  shopId: z.number().int().positive(),
-  items: z.array(z.object({ menuItemId: z.number().int().positive(), quantity: z.number().int().min(1).max(20) })).min(1).max(20),
-});
-
-ordersRouter.post('/', async (req, res) => {
-  const key = z.string().uuid().parse(req.headers['idempotency-key']);
-  const { shopId, items } = newOrder.parse(req.body);
-  res.status(201).json(await orders.placeOrder(req.user!.id, shopId, items, key));
+ordersRouter.post('/', (_req, _res, next) => {
+  next(new HttpError(410, 'Orders must be created through online checkout.'));
 });
 ordersRouter.get('/', async (req, res) => void res.json(await orders.listMine(req.user!.id)));
 ordersRouter.post('/:id/cancel', async (req, res) => {

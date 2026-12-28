@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS orders (
   user_id         int NOT NULL REFERENCES users(id),
   shop_id         int NOT NULL REFERENCES shops(id),
   status          text NOT NULL DEFAULT 'PLACED'
-                  CHECK (status IN ('PLACED','PREPARING','READY','PICKED_UP','CANCELLED')),
+                  CHECK (status IN ('AWAITING_PAYMENT','PLACED','PREPARING','READY','PICKED_UP','CANCELLED')),
   total_paise     int NOT NULL,
   pickup_code     text NOT NULL,
   idempotency_key uuid NOT NULL,
@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS orders (
   UNIQUE (user_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS orders_shop_status ON orders (shop_id, status);
+
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_status_check
+  CHECK (status IN ('AWAITING_PAYMENT','PLACED','PREPARING','READY','PICKED_UP','CANCELLED'));
 
 CREATE TABLE IF NOT EXISTS order_items (
   id           serial PRIMARY KEY,
@@ -65,3 +69,31 @@ ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS customisable boolean NOT NULL DE
 ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS is_available boolean NOT NULL DEFAULT true;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS ready_at timestamptz;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS picked_up_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payment_attempts (
+  id                  bigserial PRIMARY KEY,
+  order_id            int NOT NULL UNIQUE REFERENCES orders(id),
+  provider_order_id   text UNIQUE,
+  provider_payment_id text UNIQUE,
+  amount_paise        int NOT NULL CHECK (amount_paise > 0),
+  currency            text NOT NULL DEFAULT 'INR' CHECK (currency = 'INR'),
+  status              text NOT NULL DEFAULT 'CREATING'
+                      CHECK (status IN ('CREATING','PENDING','PAID','FAILED','EXPIRED','REFUND_REQUIRED')),
+  expires_at          timestamptz NOT NULL,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  paid_at             timestamptz,
+  failure_reason      text
+);
+ALTER TABLE payment_attempts ALTER COLUMN status SET DEFAULT 'CREATING';
+ALTER TABLE payment_attempts DROP CONSTRAINT IF EXISTS payment_attempts_status_check;
+ALTER TABLE payment_attempts ADD CONSTRAINT payment_attempts_status_check
+  CHECK (status IN ('CREATING','PENDING','PAID','FAILED','EXPIRED','REFUND_REQUIRED'));
+DROP INDEX IF EXISTS payment_attempts_expiry;
+CREATE INDEX payment_attempts_expiry ON payment_attempts (expires_at)
+  WHERE status IN ('CREATING','PENDING','FAILED');
+
+CREATE TABLE IF NOT EXISTS payment_webhook_events (
+  event_id    text PRIMARY KEY,
+  event_type  text NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT now()
+);

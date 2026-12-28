@@ -40,8 +40,9 @@ interface AdminMenuItem {
 
 interface AdminOrder {
   id: number;
-  status: 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'CANCELLED';
+  status: 'AWAITING_PAYMENT' | 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'CANCELLED';
   totalPaise: number;
+  paymentStatus: 'CREATING' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUND_REQUIRED' | 'UNPAID';
   createdAt: string;
   readyAt: string | null;
   shopId: number;
@@ -61,6 +62,7 @@ interface Summary {
   lowStockItems: number;
   latestOccupancy: { people: number; recorded_at: string } | null;
   averagePrepMinutes: number | null;
+  refundRequiredPayments: number;
 }
 
 interface VendorSales {
@@ -98,6 +100,7 @@ interface VendorSales {
               <div class="card"><span>Open orders</span><strong>{{ summary?.openOrders ?? 0 }}</strong></div>
               <div class="card"><span>Today's completed sales (gross)</span><strong>₹{{ ((summary?.today?.completed_gross_paise ?? 0) / 100).toFixed(2) }}</strong></div>
               <div class="card"><span>Low-stock items</span><strong>{{ summary?.lowStockItems ?? 0 }}</strong></div>
+              <div class="card"><span>Payments needing refund review</span><strong>{{ summary?.refundRequiredPayments ?? 0 }}</strong></div>
               <div class="card"><span>Avg. prep time</span><strong>{{ summary?.averagePrepMinutes ?? '—' }}{{ summary?.averagePrepMinutes != null ? ' min' : '' }}</strong></div>
               <div class="card"><span>Shops</span><strong>{{ summary?.shops ?? 0 }}</strong></div>
               <div class="card"><span>Menu items</span><strong>{{ summary?.menuItems ?? 0 }}</strong></div>
@@ -114,7 +117,7 @@ interface VendorSales {
             </div>
             <div class="panel mt-5">
               <h2>Vendor sales overview</h2>
-              <p class="hint">Completed order value is gross item sales, not confirmed payments or vendor take-home earnings.</p>
+              <p class="hint">Completed order value includes only verified paid orders; it is gross item sales, not vendor take-home earnings.</p>
               <div class="overflow-x-auto">
                 <table>
                   <thead><tr><th>Shop / vendor</th><th>Completed orders</th><th>Gross completed sales</th><th>Today's gross</th><th>Open orders</th></tr></thead>
@@ -240,7 +243,7 @@ interface VendorSales {
             <h2>All orders</h2>
             <div class="overflow-x-auto">
               <table>
-                <thead><tr><th>ID</th><th>Employee</th><th>Shop</th><th>Items</th><th>Order value</th><th>Status</th></tr></thead>
+                <thead><tr><th>ID</th><th>Employee</th><th>Shop</th><th>Items</th><th>Order value</th><th>Order status</th><th>Payment</th></tr></thead>
                 <tbody>
                   @for (o of orders; track o.id) {
                     <tr>
@@ -250,8 +253,9 @@ interface VendorSales {
                       <td>@for (item of o.items; track $index) { {{ item.quantity }}× {{ item.name }} } </td>
                       <td>₹{{ (o.totalPaise / 100).toFixed(2) }}</td>
                       <td>{{ o.status }}</td>
+                      <td>{{ o.paymentStatus }}</td>
                     </tr>
-                  } @empty { <tr><td colspan="6">No orders.</td></tr> }
+                  } @empty { <tr><td colspan="7">No orders.</td></tr> }
                 </tbody>
               </table>
             </div>
