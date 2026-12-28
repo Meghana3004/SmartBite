@@ -1,5 +1,6 @@
 # Full stack on one machine: docker compose -f docker-compose.prod.yml up -d --build
 # Needs JWT_SECRET, DEVICE_KEY and DB_PASSWORD in a .env file beside this one.
+# Add Razorpay test credentials there to enable test checkout.
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -21,6 +22,9 @@ services:
       OLLAMA_URL: http://ollama:11434
       ML_URL: http://ml:8000
       TRUST_PROXY: "1"
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
     depends_on:
       db: { condition: service_healthy }
   ml:

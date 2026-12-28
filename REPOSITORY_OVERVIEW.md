@@ -149,18 +149,19 @@ Implementation:
 An employee order moves through:
 
 ```text
-PLACED -> PREPARING -> READY -> PICKED_UP
+AWAITING_PAYMENT -> PLACED -> PREPARING -> READY -> PICKED_UP
 ```
 
-An order can also become `CANCELLED`.
+An order can become `CANCELLED` if checkout expires before payment is captured.
 
 Status meanings:
 
-- `PLACED`: the employee submitted the order
+- `AWAITING_PAYMENT`: stock is reserved while the employee completes payment
+- `PLACED`: payment has been verified and the order entered the vendor queue
 - `PREPARING`: the vendor started preparing it
 - `READY`: the vendor marked it ready for pickup
 - `PICKED_UP`: the vendor confirmed collection
-- `CANCELLED`: the employee cancelled it within the allowed window
+- `CANCELLED`: checkout expired and the stock reservation was released
 
 The employee can:
 
@@ -169,8 +170,6 @@ The employee can:
 - See the shop name
 - See queue position
 - See a rough estimate
-- Cancel an order only while it is `PLACED`
-- Cancel only within 60 seconds
 - See the six-digit pickup code after the order is ready
 
 The order-status page is implemented in
@@ -337,10 +336,34 @@ admins cannot change vendor menu items or order statuses. In a production
 platform, exceptional support interventions should be separate audited
 actions with a reason, not part of routine order fulfillment.
 
-Sales figures are derived from `PICKED_UP` orders and represent gross order
-value, not confirmed payments, vendor net earnings or payout balances. The
-project has no payment, refund, commission or settlement ledger. Real vendor
-payout reporting requires those financial records.
+Sales figures are derived from `PICKED_UP` orders with a `PAID` payment attempt.
+They represent gross order value, not vendor net earnings or payout balances.
+Captured payments arriving after an expired stock reservation are flagged for
+admin refund review. The project does not implement refunds, commissions or
+settlement accounting.
+
+### Payment checkout
+
+Employee checkout uses Razorpay Standard Checkout in test mode. The server
+creates provider orders using database prices and atomically reserves stock.
+The browser callback is not trusted by itself: the API verifies its HMAC
+signature and confirms the payment is captured with Razorpay before changing
+the order from `AWAITING_PAYMENT` to `PLACED`. Signed `payment.captured` and
+`payment.failed` webhooks are verified against the raw request body and
+deduplicated by provider event ID.
+
+Unpaid reservations expire after ten minutes. Before releasing stock, the
+expiry worker checks the provider order for captured payments. If capture
+arrives after stock was released, the payment is marked `REFUND_REQUIRED` and
+the admin overview surfaces it for manual action. This project intentionally
+does not initiate refunds. Paid orders cannot be cancelled in-app until a
+refund flow exists. Razorpay keys are backend-only; only a Test Mode key ID is
+returned to the checkout UI. Webhook delivery requires a public URL or tunnel;
+Razorpay cannot deliver webhook events to localhost.
+
+The cart retains one order/payment checkout per shop, processing shops
+sequentially. This avoids combining independent third-party vendors into a
+single platform payment.
 
 The admin cannot demote the final admin account. This protects the system from
 losing all admin access.
@@ -742,10 +765,15 @@ GET /api/shops/:id
 ## Employee Orders
 
 ```text
-POST /api/orders
+POST /api/payments/checkout
+POST /api/payments/verify
+POST /api/payments/webhook (Razorpay, raw signed body)
 GET /api/orders
 POST /api/orders/:id/cancel
 ```
+
+`POST /api/orders` is retired and returns `410 Gone`; unpaid orders must not
+enter the vendor queue.
 
 ## Vendor Orders
 
@@ -982,9 +1010,11 @@ admin@demo.test / demo1234
 - Order status polling occurs every five seconds.
 - Frontend route guards are not authorization; backend middleware is
   authoritative.
-- No real payment or refund integration exists.
-- Sales reports show gross value of picked-up orders, not payment settlement,
-  commissions or vendor net earnings.
+- Payments are restricted to Razorpay Test Mode. Refunds and payout
+  reconciliation are manual/out of scope; `REFUND_REQUIRED` means an admin
+  must review the captured payment.
+- Sales reports show verified paid gross value of picked-up orders, not payment
+  settlement, commissions or vendor net earnings.
 - Queue ETAs are a fixed rough estimate; no acceptance workflow, kitchen
   display, live push updates or capacity-aware prediction exists yet.
 - Admin user and shop management is implemented without account deletion or

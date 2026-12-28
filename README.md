@@ -30,7 +30,7 @@ copy .env.example .env
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 notepad .env
 ```
-Copy `.env.example` only once, or you will overwrite your settings. In `.env`, set `JWT_SECRET` to the generated value (required). Set `DEVICE_KEY` to a second generated value if you will use the camera.
+Copy `.env.example` only once, or you will overwrite your settings. In `.env`, set `JWT_SECRET` to the generated value (required). Set `DEVICE_KEY` to a second generated value if you will use the camera. For checkout, also configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` with Razorpay **Test Mode** values. Live keys are intentionally rejected; leave these blank to run the app without checkout.
 
 ```bat
 npm install
@@ -56,6 +56,27 @@ npm install
 npm start
 ```
 Open http://localhost:4200. The login page has one-click demo buttons. Demo logins (password `demo1234`): `employee@demo.test`, `south@demo.test`, `grill@demo.test`, `admin@demo.test`.
+
+### Test checkout
+
+The server creates Razorpay orders from database prices, reserves stock, and
+opens Razorpay Standard Checkout. An order reaches the vendor queue only after
+the backend verifies the callback signature and confirms the payment is
+captured. The cart checks out one shop at a time; each shop is a separate
+payment and its items leave the cart only after confirmation.
+
+Generate a test key pair in the Razorpay Dashboard and set the three Razorpay
+variables in `backend/.env`. Configure webhook events `payment.captured` and
+`payment.failed` with the same webhook secret. Razorpay cannot deliver webhooks
+to `localhost`; use a publicly reachable development tunnel or staging URL
+ending in `/api/payments/webhook` to test webhook delivery. Browser callback
+verification also checks payment status directly with Razorpay.
+
+Unpaid reservations expire after ten minutes and stock is released. Paid orders
+cannot be cancelled in-app because refunds are not implemented. Captured
+payments arriving after stock was released are flagged for admin refund review.
+Admin sales include only verified paid orders and show gross order value, not
+settlement or vendor net earnings.
 
 ### 5. Camera (optional, new terminal)
 ```bat
@@ -90,7 +111,7 @@ Use `cp` instead of `copy`, `export DEVICE_KEY=<value>` instead of `set`, and `p
 | Camera privacy | Only a person count leaves the camera machine |
 
 ## Tests and evaluation
-- `cd backend && npm test`: ordering races, access control, AI guard rails (with a stand-in model)
+- `cd backend && npm test`: payment/stock races, access control, AI guard rails (with a stand-in model)
 - `cd backend && npm run eval`: assistant hit rate and latency with real Ollama
 - `cd ml && pytest` (needs the Python packages installed and `python train.py` run first)
 
@@ -106,6 +127,8 @@ This shows the pipeline works. It says nothing about accuracy on real orders.
 - Demand data is synthetic.
 - Occupancy is a per-frame count from one camera; accuracy has not been measured.
 - Order status is polled every 5 seconds.
+- Payments are limited to Razorpay Test Mode. Refunds, commissions and vendor
+  settlements are not implemented.
 
 ## Licence note
 The detector uses Ultralytics YOLOv8, which is AGPL-3.0. Check its terms before choosing a licence for this repo.
