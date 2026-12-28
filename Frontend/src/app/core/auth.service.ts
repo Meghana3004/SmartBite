@@ -13,18 +13,26 @@ export class AuthService {
   readonly session = signal<Session | null>(JSON.parse(sessionStorage.getItem(KEY) ?? 'null'));
 
   login(email: string, password: string) {
-    return this.http.post<Session>('/api/auth/login', { email, password }).pipe(
-      tap((session) => {
-        sessionStorage.setItem(KEY, JSON.stringify(session));
-        this.session.set(session);
-        this.router.navigateByUrl(session.user.role === 'VENDOR' ? '/vendor' : '/shops');
-      }),
-    );
+    return this.http.post<Session>('/api/auth/login', { email, password }).pipe(tap((s) => this.start(s)));
+  }
+
+  register(name: string, email: string, password: string) {
+    return this.http.post<Session>('/api/auth/register', { name, email, password }).pipe(tap((s) => this.start(s)));
+  }
+
+  private start(session: Session) {
+    sessionStorage.setItem(KEY, JSON.stringify(session));
+    this.session.set(session);
+    this.router.navigateByUrl(session.user.role === 'VENDOR' ? '/vendor' : '/');
   }
 
   logout() {
     sessionStorage.removeItem(KEY);
+    // The next person on this browser must not see the previous cart or notifications.
+    localStorage.removeItem('cartItems');
+    localStorage.removeItem('notifications');
+    localStorage.removeItem('orderStatuses');
     this.session.set(null);
-    this.router.navigateByUrl('/login');
+    location.assign('/login');
   }
 }

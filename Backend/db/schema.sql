@@ -54,3 +54,12 @@ CREATE TABLE IF NOT EXISTS occupancy_readings (
   people       int NOT NULL CHECK (people >= 0),
   recorded_at  timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '';
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS rating numeric(2,1) NOT NULL DEFAULT 0;
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS image_url text;
+ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS image_url text;
+ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS rating numeric(2,1) NOT NULL DEFAULT 0;
+ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS review_count int NOT NULL DEFAULT 0;
+ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS customisable boolean NOT NULL DEFAULT false;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS ready_at timestamptz;

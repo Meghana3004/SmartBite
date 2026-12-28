@@ -43,6 +43,18 @@ async function main() {
     ['Chicken Sandwich', 'Grilled chicken with lettuce and mayo', 110, false, 20],
     ['Egg Roll', 'Paratha roll with egg and peppers', 75, false, 25],
   ]);
+  // Made-up demo values.
+  for (const [name, address, rating] of [['South Counter', 'Block A, ground floor', 4.5], ['Grill Counter', 'Block B, ground floor', 4.2]]) {
+    await pool.query('UPDATE shops SET address = $2, rating = $3 WHERE name = $1', [name, address, rating]);
+  }
+  const ratings: [string, number, number, boolean][] = [
+    ['Idli Sambar', 4.4, 120, false], ['Masala Dosa', 4.6, 210, true], ['Curd Rice', 4.0, 64, false],
+    ['Paneer Roll', 4.3, 98, true], ['Chicken Sandwich', 4.1, 75, true], ['Egg Roll', 3.9, 51, false],
+  ];
+  for (const [name, rating, reviews, customisable] of ratings) {
+    await pool.query('UPDATE menu_items SET rating = $2, review_count = $3, customisable = $4 WHERE name = $1',
+      [name, rating, reviews, customisable]);
+  }
   console.log('Seeded');
 }
 

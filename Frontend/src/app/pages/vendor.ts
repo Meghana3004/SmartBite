@@ -1,13 +1,16 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Order } from '../core/models';
+import { ApiOrder as Order } from '../core/models';
 import { poll } from '../core/poll';
 import { VendorInsights } from './vendor-insights';
+import { HeaderComponent } from '../header/header.component';
 
 @Component({
-  imports: [VendorInsights],
+  imports: [VendorInsights, HeaderComponent],
   template: `
+    <div class="vendor max-w-4xl mx-auto p-4">
+    <app-header></app-header>
     <h1>Incoming orders</h1>
     <p class="error">{{ error() }}</p>
     @for (order of orders(); track order.id) {
@@ -27,6 +30,14 @@ import { VendorInsights } from './vendor-insights';
       </div>
     } @empty { <p>No open orders.</p> }
     <app-vendor-insights />
+    </div>
+  `,
+  styles: `
+    h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 12px; }
+    .card { display: flex; flex-direction: column; gap: 6px; background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.06); }
+    .card button { background: #15803d; color: #fff; border-radius: 10px; padding: 8px 14px; font-weight: 600; }
+    .row { display: flex; gap: 8px; } input { border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; }
+    .error { color: #dc2626; }
   `,
 })
 export class VendorPage {

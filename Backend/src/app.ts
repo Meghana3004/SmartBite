@@ -6,6 +6,7 @@ import { ordersRouter, vendorRouter } from './modules/orders/orders.routes';
 import { assistantRouter } from './modules/assistant/assistant.routes';
 import { occupancyRouter } from './modules/occupancy/occupancy.routes';
 import './modules/copilot/copilot.routes';
+import { insightsRouter } from './modules/insights/insights.routes';
 import { errorHandler } from './middleware/error';
 
 export const app = express();
@@ -20,4 +21,5 @@ app.use('/api/orders', ordersRouter);
 app.use('/api/vendor', vendorRouter);
 app.use('/api/assistant', assistantRouter);
 app.use('/api/occupancy', occupancyRouter);
+app.use('/api/insights', insightsRouter);
 app.use(errorHandler);

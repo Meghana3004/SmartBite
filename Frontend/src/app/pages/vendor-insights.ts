@@ -29,7 +29,13 @@ interface Forecast { date: string; items: { name: string; stock: number; predict
     </form>
     <p class="answer">{{ answer() }}</p>
   `,
-  styles: `table { width: 100%; text-align: left; } .answer { white-space: pre-wrap; }`,
+  styles: `
+    h1 { font-size: 1.5rem; font-weight: 700; margin: 24px 0 12px; }
+    .card { display: flex; flex-direction: column; gap: 8px; background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+    input { display: block; width: 100%; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; }
+    button { background: #15803d; color: #fff; border-radius: 10px; padding: 8px 14px; }
+    table { width: 100%; text-align: left; } .answer { white-space: pre-wrap; }
+  `,
 })
 export class VendorInsights {
   private http = inject(HttpClient);

@@ -1,0 +1,29 @@
+<div class="dashboard-grid">
+  <div class="card">
+    <div class="card-header"><div class="card-icon">👥</div><div class="card-title">Demand Forecast (7 days)</div></div>
+    <div class="chart-container"><canvas #demandCanvas></canvas></div>
+    <div class="insight-box">Predicted units · trained on synthetic data</div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-icon">🍽️</div><div class="card-title">Order Volume Tomorrow</div></div>
+    <div class="chart-container"><canvas #shopCanvas></canvas></div>
+    <div class="insight-box">Predicted units per counter</div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-icon">🧑‍🍳</div><div class="card-title">Vendor Performance</div></div>
+    <div class="chart-container"><canvas #prepCanvas></canvas></div>
+    <div class="insight-box">{{ data && !data.prepTime.length ? 'No completed orders in the last 7 days' : 'Average minutes until ready, last 7 days' }}</div>
+  </div>
+  <div class="card occupancy-card">
+    <div class="card-header"><div class="card-icon">🪑</div><div class="card-title">Occupancy Today (hourly)</div></div>
+    <div class="heatmap heatmap-container" *ngIf="data?.occupancy?.length; else noReadings">
+      <div class="heatmap-cell" *ngFor="let h of data!.occupancy" [style.background]="heat(h.people)"
+           [title]="h.people + ' people at ' + h.hour + ':00'">{{ h.hour }}</div>
+    </div>
+    <ng-template #noReadings><p>No camera readings today.</p></ng-template>
+  </div>
+  <div class="card notifications-card">
+    <div class="card-header"><div class="card-icon">🔔</div><div class="card-title">Smart Notifications</div></div>
+    <div class="notification-item" *ngFor="let note of notes"><div class="notification-text">{{ note }}</div></div>
+  </div>
+</div>

@@ -8,7 +8,11 @@ export interface OrderLine { menuItemId: number; quantity: number }
 async function findOrders(where: string, params: unknown[]) {
   const { rows } = await pool.query(
     `SELECT o.id, o.status, o.total_paise AS "totalPaise", o.pickup_code AS "pickupCode",
-            o.created_at AS "createdAt", s.name AS "shopName",
+            o.created_at AS "createdAt", s.name AS "shopName", o.shop_id AS "shopId",
+            (o.status = 'PLACED') AND o.created_at > now() - interval '60 seconds' AS "canCancel",
+            greatest(0, ceil(60 - extract(epoch FROM now() - o.created_at)))::int AS "cancelSeconds",
+            (SELECT count(*)::int FROM orders q WHERE q.shop_id = o.shop_id AND q.id <= o.id
+               AND q.status IN ('PLACED','PREPARING') AND q.created_at > now() - interval '1 day') AS "queuePosition",
             json_agg(json_build_object('name', m.name, 'quantity', i.quantity, 'pricePaise', i.price_paise)
                      ORDER BY i.id) AS items
      FROM orders o
@@ -77,7 +81,7 @@ export const listMine = (userId: number) => findOrders('o.user_id = $1', [userId
 export async function cancelOrder(userId: number, id: number) {
   await transaction(async (db) => {
     const { rowCount } = await db.query(
-      `UPDATE orders SET status = 'CANCELLED' WHERE id = $1 AND user_id = $2 AND status = 'PLACED'`,
+      `UPDATE orders SET status = 'CANCELLED' WHERE id = $1 AND user_id = $2 AND status = 'PLACED' AND created_at > now() - interval '60 seconds'`,
       [id, userId],
     );
     if (!rowCount) throw new HttpError(409, 'Order cannot be cancelled');
@@ -102,7 +106,7 @@ const OWNED = 'shop_id IN (SELECT id FROM shops WHERE owner_id = $2)';
 export async function advanceOrder(ownerId: number, id: number, to: 'PREPARING' | 'READY') {
   const from = to === 'PREPARING' ? 'PLACED' : 'PREPARING';
   const { rowCount } = await pool.query(
-    `UPDATE orders SET status = $3 WHERE id = $1 AND ${OWNED} AND status = $4`,
+    `UPDATE orders SET status = $3::text, ready_at = CASE WHEN $3::text = 'READY' THEN now() END WHERE id = $1 AND ${OWNED} AND status = $4`,
     [id, ownerId, to, from],
   );
   if (!rowCount) throw new HttpError(409, 'Order cannot move to that status');
