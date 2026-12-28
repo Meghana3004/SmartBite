@@ -20,7 +20,8 @@ shopsRouter.get('/:id', async (req, res) => {
   if (!shop.rows[0]) throw new HttpError(404, 'Shop not found');
   const items = await pool.query(
     `SELECT id, name, description, price_paise AS "pricePaise", is_veg AS "isVeg", stock,
-            image_url AS "imageUrl", rating::float AS rating, review_count AS "reviewCount", customisable
+            image_url AS "imageUrl", rating::float AS rating, review_count AS "reviewCount",
+            customisable, is_available AS "isAvailable"
      FROM menu_items WHERE shop_id = $1 ORDER BY name`,
     [id],
   );

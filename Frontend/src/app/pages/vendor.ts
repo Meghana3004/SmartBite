@@ -4,18 +4,21 @@ import { Observable } from 'rxjs';
 import { ApiOrder as Order } from '../core/models';
 import { poll } from '../core/poll';
 import { VendorInsights } from './vendor-insights';
+import { VendorMenu } from './vendor-menu';
 import { HeaderComponent } from '../header/header.component';
 
 @Component({
-  imports: [VendorInsights, HeaderComponent],
+  imports: [VendorInsights, VendorMenu, HeaderComponent],
   template: `
     <div class="vendor max-w-4xl mx-auto p-4">
     <app-header></app-header>
+    <app-vendor-menu />
     <h1>Incoming orders</h1>
     <p class="error">{{ error() }}</p>
     @for (order of orders(); track order.id) {
       <div class="card">
         <strong>#{{ order.id }} · {{ order.status }}</strong>
+        @if (order.status !== 'READY') { <small>Queue position: #{{ order.queuePosition }}</small> }
         @for (item of order.items; track $index) { <span>{{ item.quantity }} × {{ item.name }}</span> }
         @switch (order.status) {
           @case ('PLACED') { <button (click)="advance(order.id, 'PREPARING')">Start preparing</button> }

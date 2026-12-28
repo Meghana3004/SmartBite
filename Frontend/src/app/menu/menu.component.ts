@@ -34,6 +34,7 @@ export class MenuComponent implements OnInit, OnDestroy {
   ngOnDestroy() { this.subscriptions.unsubscribe(); }
 
   addToCart(item: MenuItem) {
+    if (!item.isAvailable || item.stock < 1) return;
     const shop = this.shopDetails!;
     this.cartService.addToCart({ id: String(item.id), name: item.name, price: item.pricePaise / 100,
       image: item.imageUrl ?? '', isVeg: item.isVeg, vendor: shop.name, shopId: shop.id });
@@ -52,7 +53,7 @@ export class MenuComponent implements OnInit, OnDestroy {
     const term = this.searchTerm.trim().toLowerCase();
     return (this.shopDetails?.items ?? []).filter((i) =>
       (!term || `${i.name} ${i.description}`.toLowerCase().includes(term)) &&
-      (this.activeFilter === 'all' || (this.activeFilter === 'veg' && i.isVeg) ||
+      i.isAvailable && (this.activeFilter === 'all' || (this.activeFilter === 'veg' && i.isVeg) ||
         (this.activeFilter === 'non-veg' && !i.isVeg) || (this.activeFilter === 'bestseller' && i.rating >= 4.2)));
   }
 }

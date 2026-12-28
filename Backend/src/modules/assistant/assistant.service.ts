@@ -41,7 +41,7 @@ export async function recommend(question: string) {
     `SELECT m.id, m.shop_id AS "shopId", s.name AS "shopName", m.name, m.description,
             m.price_paise AS "pricePaise", m.is_veg AS "isVeg"
      FROM menu_items m JOIN shops s ON s.id = m.shop_id
-     WHERE m.stock > 0
+     WHERE m.stock > 0 AND m.is_available
        AND (NOT $1::boolean OR m.is_veg)
        AND ($2::numeric IS NULL OR m.price_paise <= $2 * 100)
      ORDER BY m.embedding <=> $3 NULLS LAST

@@ -11,7 +11,8 @@ async function findOrders(where: string, params: unknown[]) {
             o.created_at AS "createdAt", s.name AS "shopName", o.shop_id AS "shopId",
             (o.status = 'PLACED') AND o.created_at > now() - interval '60 seconds' AS "canCancel",
             greatest(0, ceil(60 - extract(epoch FROM now() - o.created_at)))::int AS "cancelSeconds",
-            (SELECT count(*)::int FROM orders q WHERE q.shop_id = o.shop_id AND q.id <= o.id
+            (SELECT count(*)::int FROM orders q WHERE q.shop_id = o.shop_id
+               AND (q.created_at, q.id) <= (o.created_at, o.id)
                AND q.status IN ('PLACED','PREPARING') AND q.created_at > now() - interval '1 day') AS "queuePosition",
             json_agg(json_build_object('name', m.name, 'quantity', i.quantity, 'pricePaise', i.price_paise)
                      ORDER BY i.id) AS items
@@ -47,7 +48,8 @@ export async function placeOrder(userId: number, shopId: number, lines: OrderLin
         // The stock check and decrement are one statement, so stock cannot go negative.
         const { rows } = await db.query(
           `UPDATE menu_items SET stock = stock - $1
-           WHERE id = $2 AND shop_id = $3 AND stock >= $1 RETURNING price_paise`,
+           WHERE id = $2 AND shop_id = $3 AND stock >= $1 AND is_available
+           RETURNING price_paise`,
           [quantity, menuItemId, shopId],
         );
         if (!rows[0]) throw new HttpError(409, 'An item is unavailable or out of stock');
@@ -114,7 +116,7 @@ export async function advanceOrder(ownerId: number, id: number, to: 'PREPARING' 
 
 export async function pickUp(ownerId: number, id: number, pickupCode: string) {
   const { rowCount } = await pool.query(
-    `UPDATE orders SET status = 'PICKED_UP'
+    `UPDATE orders SET status = 'PICKED_UP', picked_up_at = now()
      WHERE id = $1 AND ${OWNED} AND pickup_code = $3 AND status = 'READY'`,
     [id, ownerId, pickupCode],
   );

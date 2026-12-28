@@ -118,7 +118,7 @@
             </div>
 
             <button 
-            *ngIf="!isItemInCart(item.id) && item.stock > 0"
+            *ngIf="!isItemInCart(item.id) && item.stock > 0 && item.isAvailable"
               (click)="addToCart(item)"
               style="
     background:linear-gradient(90deg, #3DCD58, #2E8B3E)"
@@ -131,7 +131,7 @@
               ADD
             </button>
 
-             <div *ngIf="isItemInCart(item.id)" class="flex items-center space-x-2 bg-white rounded-lg shadow-xl border border-gray-200 p-1">
+             <div *ngIf="isItemInCart(item.id) && item.isAvailable && item.stock > 0" class="flex items-center space-x-2 bg-white rounded-lg shadow-xl border border-gray-200 p-1">
                 <button 
                   (click)="decrementQuantity(item.id)"
                   class="w-8 h-8 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center transition-colors">

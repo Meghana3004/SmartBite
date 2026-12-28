@@ -69,4 +69,6 @@ test('vendor isolation and single-use pickup code', async () => {
   assert.equal((await pickup(wrong)).status, 409);
   assert.equal((await pickup(body.pickupCode)).status, 204);
   assert.equal((await pickup(body.pickupCode)).status, 409);
+  const { rows: [pickedUp] } = await pool.query('SELECT picked_up_at FROM orders WHERE id=$1', [body.id]);
+  assert.ok(pickedUp.picked_up_at);
 });

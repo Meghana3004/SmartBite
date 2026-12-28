@@ -8,6 +8,7 @@ export interface Shop {
 export interface MenuItem {
   id: number; name: string; description: string; pricePaise: number; isVeg: boolean; stock: number;
   imageUrl: string | null; rating: number; reviewCount: number; customisable: boolean;
+  isAvailable: boolean;
 }
 export interface ApiOrder {
   id: number;

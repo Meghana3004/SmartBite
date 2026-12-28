@@ -32,6 +32,7 @@ interface AdminMenuItem {
   pricePaise: number;
   isVeg: boolean;
   stock: number;
+  isAvailable: boolean;
   rating: number;
   reviewCount: number;
   customisable: boolean;
@@ -41,7 +42,6 @@ interface AdminOrder {
   id: number;
   status: 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'CANCELLED';
   totalPaise: number;
-  pickupCode: string;
   createdAt: string;
   readyAt: string | null;
   shopId: number;
@@ -57,10 +57,21 @@ interface Summary {
   shops: number;
   menuItems: number;
   openOrders: number;
-  today: { orders: number; revenue_paise: number };
+  today: { orders: number; completed_orders: number; completed_gross_paise: number };
   lowStockItems: number;
   latestOccupancy: { people: number; recorded_at: string } | null;
   averagePrepMinutes: number | null;
+}
+
+interface VendorSales {
+  shopId: number;
+  shopName: string;
+  vendorName: string;
+  vendorEmail: string;
+  completedOrders: number;
+  completedGrossPaise: number;
+  todayCompletedGrossPaise: number;
+  openOrders: number;
 }
 
 @Component({
@@ -85,12 +96,12 @@ interface Summary {
           <section>
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
               <div class="card"><span>Open orders</span><strong>{{ summary?.openOrders ?? 0 }}</strong></div>
-              <div class="card"><span>Today revenue</span><strong>₹{{ ((summary?.today?.revenue_paise ?? 0) / 100).toFixed(2) }}</strong></div>
+              <div class="card"><span>Today's completed sales (gross)</span><strong>₹{{ ((summary?.today?.completed_gross_paise ?? 0) / 100).toFixed(2) }}</strong></div>
               <div class="card"><span>Low-stock items</span><strong>{{ summary?.lowStockItems ?? 0 }}</strong></div>
               <div class="card"><span>Avg. prep time</span><strong>{{ summary?.averagePrepMinutes ?? '—' }}{{ summary?.averagePrepMinutes != null ? ' min' : '' }}</strong></div>
               <div class="card"><span>Shops</span><strong>{{ summary?.shops ?? 0 }}</strong></div>
               <div class="card"><span>Menu items</span><strong>{{ summary?.menuItems ?? 0 }}</strong></div>
-              <div class="card"><span>Today's orders</span><strong>{{ summary?.today?.orders ?? 0 }}</strong></div>
+              <div class="card"><span>Orders today</span><strong>{{ summary?.today?.orders ?? 0 }}</strong></div>
               <div class="card"><span>Occupancy</span><strong>{{ summary?.latestOccupancy?.people ?? '—' }}</strong></div>
             </div>
             <div class="panel">
@@ -99,6 +110,26 @@ interface Summary {
                 @for (role of summary?.usersByRole ?? []; track role.role) {
                   <div class="border rounded-xl p-4 bg-slate-50"><span>{{ role.role }}</span><strong class="block text-2xl mt-1">{{ role.count }}</strong></div>
                 }
+              </div>
+            </div>
+            <div class="panel mt-5">
+              <h2>Vendor sales overview</h2>
+              <p class="hint">Completed order value is gross item sales, not confirmed payments or vendor take-home earnings.</p>
+              <div class="overflow-x-auto">
+                <table>
+                  <thead><tr><th>Shop / vendor</th><th>Completed orders</th><th>Gross completed sales</th><th>Today's gross</th><th>Open orders</th></tr></thead>
+                  <tbody>
+                    @for (sale of vendorSales; track sale.shopId) {
+                      <tr>
+                        <td>{{ sale.shopName }}<small>{{ sale.vendorName }} · {{ sale.vendorEmail }}</small></td>
+                        <td>{{ sale.completedOrders }}</td>
+                        <td>₹{{ (sale.completedGrossPaise / 100).toFixed(2) }}</td>
+                        <td>₹{{ (sale.todayCompletedGrossPaise / 100).toFixed(2) }}</td>
+                        <td>{{ sale.openOrders }}</td>
+                      </tr>
+                    } @empty { <tr><td colspan="5">No vendor sales yet.</td></tr> }
+                  </tbody>
+                </table>
               </div>
             </div>
           </section>
@@ -181,40 +212,25 @@ interface Summary {
         }
 
         @if (active === 'Menu') {
-          <section class="grid lg:grid-cols-[360px_1fr] gap-5">
-            <div class="panel h-fit">
-              <h2>Add menu item</h2>
-              <label>Shop
-                <select [(ngModel)]="newItem.shopId" name="newItemShop">
-                  @for (s of shops; track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
-                </select>
-              </label>
-              <label>Name<input [(ngModel)]="newItem.name" name="newItemName" /></label>
-              <label>Description<textarea [(ngModel)]="newItem.description" name="newItemDescription"></textarea></label>
-              <label>Price (₹)<input type="number" [(ngModel)]="newItemPrice" name="newItemPrice" /></label>
-              <label>Stock<input type="number" [(ngModel)]="newItem.stock" name="newItemStock" /></label>
-              <label class="check"><input type="checkbox" [(ngModel)]="newItem.isVeg" name="newItemVeg" /> Vegetarian</label>
-              <button class="primary" (click)="createItem()">Add item</button>
-            </div>
-            <div class="panel">
-              <h2>Menu inventory</h2>
-              <div class="overflow-x-auto">
-                <table>
-                  <thead><tr><th>Shop</th><th>Item</th><th>Price</th><th>Stock</th><th>Type</th><th></th></tr></thead>
-                  <tbody>
-                    @for (item of menu; track item.id) {
-                      <tr>
-                        <td>{{ item.shopName }}</td>
-                        <td><input [(ngModel)]="item.name" [name]="'itemName'+item.id" /></td>
-                        <td><input type="number" [ngModel]="item.pricePaise / 100" (ngModelChange)="item.pricePaise=$event*100" [name]="'itemPrice'+item.id" /></td>
-                        <td><input type="number" [(ngModel)]="item.stock" [name]="'itemStock'+item.id" /></td>
-                        <td><select [(ngModel)]="item.isVeg" [name]="'itemVeg'+item.id"><option [ngValue]="true">Veg</option><option [ngValue]="false">Non-veg</option></select></td>
-                        <td><button class="small" (click)="saveItem(item)">Save</button></td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+          <section class="panel">
+            <h2>All vendor menus</h2>
+            <p class="hint">Menu updates belong to each vendor. This view is read-only for platform oversight.</p>
+            <div class="overflow-x-auto">
+              <table>
+                <thead><tr><th>Shop</th><th>Item</th><th>Price</th><th>Stock</th><th>Type</th><th>Availability</th></tr></thead>
+                <tbody>
+                  @for (item of menu; track item.id) {
+                    <tr>
+                      <td>{{ item.shopName }}</td>
+                      <td>{{ item.name }}<small>{{ item.description }}</small></td>
+                      <td>₹{{ (item.pricePaise / 100).toFixed(2) }}</td>
+                      <td>{{ item.stock }}</td>
+                      <td>{{ item.isVeg ? 'Veg' : 'Non-veg' }}</td>
+                      <td>{{ item.isAvailable ? 'Available' : 'Paused' }}</td>
+                    </tr>
+                  } @empty { <tr><td colspan="6">No menu items.</td></tr> }
+                </tbody>
+              </table>
             </div>
           </section>
         }
@@ -224,7 +240,7 @@ interface Summary {
             <h2>All orders</h2>
             <div class="overflow-x-auto">
               <table>
-                <thead><tr><th>ID</th><th>Employee</th><th>Shop</th><th>Items</th><th>Total</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>ID</th><th>Employee</th><th>Shop</th><th>Items</th><th>Order value</th><th>Status</th></tr></thead>
                 <tbody>
                   @for (o of orders; track o.id) {
                     <tr>
@@ -233,10 +249,9 @@ interface Summary {
                       <td>{{ o.shopName }}</td>
                       <td>@for (item of o.items; track $index) { {{ item.quantity }}× {{ item.name }} } </td>
                       <td>₹{{ (o.totalPaise / 100).toFixed(2) }}</td>
-                      <td><select [(ngModel)]="o.status" [name]="'orderStatus'+o.id"><option>PLACED</option><option>PREPARING</option><option>READY</option><option>PICKED_UP</option><option>CANCELLED</option></select></td>
-                      <td><button class="small" (click)="saveOrder(o)">Update</button></td>
+                      <td>{{ o.status }}</td>
                     </tr>
-                  } @empty { <tr><td colspan="7">No orders.</td></tr> }
+                  } @empty { <tr><td colspan="6">No orders.</td></tr> }
                 </tbody>
               </table>
             </div>
@@ -256,7 +271,7 @@ interface Summary {
     textarea { min-height:70px; }.check { display:flex;align-items:center;gap:8px; }.check input { width:auto;margin:0; }
     table { width:100%;border-collapse:collapse;min-width:700px; } th,td { border-bottom:1px solid #e2e8f0;padding:10px;text-align:left;vertical-align:middle; }
     th { font-size:.75rem;text-transform:uppercase;color:#64748b; } td input,td select { margin:0;min-width:100px; }
-    td small { display:block;color:#64748b; }.primary,.small { border-radius:8px;background:#15803d;color:white;padding:8px 12px;font-weight:600; }.small { padding:6px 10px; }
+    td small,.hint { display:block;color:#64748b;font-size:.8rem; }.primary,.small { border-radius:8px;background:#15803d;color:white;padding:8px 12px;font-weight:600; }.small { padding:6px 10px; }
   `,
 })
 export class AdminPage {
@@ -269,11 +284,10 @@ export class AdminPage {
   shops: AdminShop[] = [];
   menu: AdminMenuItem[] = [];
   orders: AdminOrder[] = [];
+  vendorSales: VendorSales[] = [];
 
   newUser = { name: '', email: '', password: '', role: 'EMPLOYEE' as AdminUser['role'] };
   newShop = { name: '', description: '', address: '', ownerId: 0 };
-  newItem = { shopId: 0, name: '', description: '', isVeg: true, stock: 0 };
-  newItemPrice = 0;
 
   constructor() {
     this.loadAll();
@@ -288,6 +302,10 @@ export class AdminPage {
     this.loadShops();
     this.loadMenu();
     this.loadOrders();
+    this.http.get<VendorSales[]>('/api/admin/vendor-sales').subscribe({
+      next: (v) => this.vendorSales = v,
+      error: (e) => this.fail(e),
+    });
   }
   private loadUsers() { this.http.get<AdminUser[]>('/api/admin/users').subscribe({ next: (v) => this.users = v, error: (e) => this.fail(e) }); }
   private loadShops() { this.http.get<AdminShop[]>('/api/admin/shops').subscribe({ next: (v) => this.shops = v, error: (e) => this.fail(e) }); }
@@ -313,27 +331,5 @@ export class AdminPage {
   }
   saveShop(s: AdminShop) {
     this.http.patch(`/api/admin/shops/${s.id}`, { name: s.name, description: s.description, address: s.address, ownerId: s.ownerId }).subscribe({ next: this.loadShops.bind(this), error: (e) => this.fail(e) });
-  }
-  createItem() {
-    this.http.post('/api/admin/menu', {
-      ...this.newItem,
-      pricePaise: Math.round(this.newItemPrice * 100),
-      rating: 0,
-      reviewCount: 0,
-      customisable: false,
-    }).subscribe({
-      next: () => { this.newItem = { shopId: this.newItem.shopId, name: '', description: '', isVeg: true, stock: 0 }; this.newItemPrice = 0; this.loadMenu(); this.loadAll(); },
-      error: (e) => this.fail(e),
-    });
-  }
-  saveItem(item: AdminMenuItem) {
-    this.http.patch(`/api/admin/menu/${item.id}`, {
-      name: item.name, pricePaise: item.pricePaise, stock: item.stock,
-      isVeg: item.isVeg, rating: item.rating, reviewCount: item.reviewCount,
-      customisable: item.customisable,
-    }).subscribe({ next: this.loadMenu.bind(this), error: (e) => this.fail(e) });
-  }
-  saveOrder(order: AdminOrder) {
-    this.http.patch(`/api/admin/orders/${order.id}/status`, { status: order.status }).subscribe({ next: this.loadAll.bind(this), error: (e) => this.fail(e) });
   }
 }

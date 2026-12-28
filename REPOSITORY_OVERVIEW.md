@@ -277,6 +277,15 @@ A vendor can see:
 If the forecast service is offline, the UI reports that the forecast is
 unavailable.
 
+### Shop menu and availability
+
+Vendors can manage menu items only for shops assigned to their account. They
+can add items and update names, descriptions, prices, vegetarian status, stock,
+customisability and availability. Items are paused rather than deleted so past
+orders keep valid item references. Vendor menu API writes are scoped by
+`shops.owner_id`; supplying another shop's item or shop ID does not grant
+access.
+
 ### Vendor AI copilot
 
 The vendor copilot is tool-based.
@@ -318,12 +327,20 @@ The admin page includes:
 - Role and name management
 - Shop listing and shop creation
 - Vendor ownership and shop address management
-- Menu-item listing and catalog editing
-- Menu stock and vegetarian-type editing
-- Cross-cafeteria order visibility
-- Operational order-status overrides
-- Cancellation with automatic stock restoration
-- Low-stock, revenue, occupancy and preparation-time indicators
+- Read-only cross-vendor menu and order views
+- Per-shop completed order counts and gross completed order value
+- Today's gross completed order value, open orders and operational indicators
+
+Menu maintenance belongs to each vendor, and order progression belongs to the
+vendor fulfilling that order. Admin APIs are read-only for menus and orders;
+admins cannot change vendor menu items or order statuses. In a production
+platform, exceptional support interventions should be separate audited
+actions with a reason, not part of routine order fulfillment.
+
+Sales figures are derived from `PICKED_UP` orders and represent gross order
+value, not confirmed payments, vendor net earnings or payout balances. The
+project has no payment, refund, commission or settlement ledger. Real vendor
+payout reporting requires those financial records.
 
 The admin cannot demote the final admin account. This protects the system from
 losing all admin access.
@@ -383,6 +400,7 @@ Stores:
 - Rating
 - Review count
 - Customisable flag
+- Availability flag
 
 Prices use paise to avoid floating-point currency issues.
 
@@ -400,6 +418,7 @@ Stores:
 - Idempotency key
 - Creation time
 - Ready time
+- Pickup-confirmation time (`picked_up_at`)
 
 There is a unique constraint combining:
 
@@ -519,6 +538,7 @@ SET stock = stock - $1
 WHERE id = $2
   AND shop_id = $3
   AND stock >= $1
+  AND is_available
 ```
 
 If two customers request the final item:
@@ -570,6 +590,40 @@ Pickup confirmation:
 - Requires the correct six-digit code
 - Uses a 20-request-per-minute pickup rate limit
 - Becomes invalid after the order is picked up
+
+## Cafeteria Queue Management
+
+### Current implementation
+
+- Each shop has its own queue; orders at one vendor do not block another shop.
+- Orders are ordered by creation time, with order ID as a tie-breaker.
+- Queue position counts earlier orders in `PLACED` or `PREPARING` status from
+  the last day.
+- Employee and vendor order lists refresh every five seconds.
+- The employee sees a rough estimate based on queue position (four minutes
+  per order), not a learned or vendor-confirmed preparation estimate.
+- Vendors move an order from `PLACED` to `PREPARING` to `READY`, then confirm
+  handover with the employee's pickup code.
+- Employees may cancel their own `PLACED` order during the 60-second
+  cancellation window; the service restores stock transactionally.
+
+### Typical production design
+
+A robust cafeteria queue normally partitions work by kitchen/counter, accepts
+or rejects each order promptly, and uses an explicit state machine such as
+`PLACED -> ACCEPTED -> PREPARING -> READY -> PICKED_UP`, with cancellation and
+rejection rules. A kitchen display should sort work by accepted time and show
+items, quantities, promised pickup time and elapsed preparation time. The
+employee app should receive changes through push/SSE/WebSocket updates (or
+short polling as a simpler fallback), while the backend remains the source of
+truth.
+
+Useful production additions include counter opening hours, preparation
+capacity and pause controls, per-item availability, dynamic ETAs based on
+recent prep times and queue workload, alerts for overdue orders, and an
+auditable exception/support workflow. Payments and refunds should have their
+own persisted transaction state; a pickup status alone is not proof of
+payment or vendor payout.
 
 ---
 
@@ -697,6 +751,9 @@ POST /api/orders/:id/cancel
 
 ```text
 GET /api/vendor/orders
+GET /api/vendor/menu
+POST /api/vendor/menu
+PATCH /api/vendor/menu/:id
 PATCH /api/vendor/orders/:id/status
 POST /api/vendor/orders/:id/pickup
 GET /api/vendor/forecast
@@ -735,15 +792,14 @@ GET    /api/admin/shops
 POST   /api/admin/shops
 PATCH  /api/admin/shops/:id
 GET    /api/admin/menu
-POST   /api/admin/menu
-PATCH  /api/admin/menu/:id
 GET    /api/admin/orders
-PATCH  /api/admin/orders/:id/status
+GET    /api/admin/vendor-sales
 ```
 
 Every admin endpoint requires the `ADMIN` role. The admin API provides account
-management, shop and vendor assignment management, menu catalog and stock
-management, order visibility and operational status overrides.
+management, shop and vendor assignment management, read-only menu/order
+oversight and gross completed-sales reporting by vendor shop. Vendor menu
+updates and order progression are available only through vendor-scoped routes.
 
 ---
 
@@ -927,8 +983,12 @@ admin@demo.test / demo1234
 - Frontend route guards are not authorization; backend middleware is
   authoritative.
 - No real payment or refund integration exists.
-- Admin user, shop and menu management is implemented without account deletion or
-  shop deletion. Deletion is omitted where database references would make it unsafe.
+- Sales reports show gross value of picked-up orders, not payment settlement,
+  commissions or vendor net earnings.
+- Queue ETAs are a fixed rough estimate; no acceptance workflow, kitchen
+  display, live push updates or capacity-aware prediction exists yet.
+- Admin user and shop management is implemented without account deletion or
+  shop deletion. Menu and order views are read-only for admins.
 - Notifications and cart state are browser-local.
 - Logout clears browser cart, notification and order-status data.
 - The public demo password is intended only for demo databases.

@@ -62,4 +62,6 @@ ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS image_url text;
 ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS rating numeric(2,1) NOT NULL DEFAULT 0;
 ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS review_count int NOT NULL DEFAULT 0;
 ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS customisable boolean NOT NULL DEFAULT false;
+ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS is_available boolean NOT NULL DEFAULT true;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS ready_at timestamptz;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS picked_up_at timestamptz;
