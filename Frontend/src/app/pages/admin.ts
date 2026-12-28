@@ -72,9 +72,8 @@ interface Summary {
         <div class="flex flex-wrap gap-2 mb-5">
           @for (tab of tabs; track tab) {
             <button (click)="active = tab"
-              [class.bg-slate-900]="active === tab"
-              [class.text-white]="active === tab"
-              class="px-4 py-2 rounded-lg border border-slate-300 bg-white font-semibold">
+              [class.active-tab]="active === tab"
+              class="admin-tab px-4 py-2 rounded-lg border border-slate-300 bg-white font-semibold">
               {{ tab }}
             </button>
           }
@@ -247,6 +246,7 @@ interface Summary {
     </div>
   `,
   styles: `
+    .admin-tab.active-tab { background-color:#0f172a;color:#fff; }
     .card { background:white;border:1px solid #e2e8f0;border-radius:16px;padding:18px;box-shadow:0 4px 12px rgba(15,23,42,.05); }
     .card span { color:#64748b;display:block;font-size:.875rem; }.card strong { display:block;font-size:1.65rem;margin-top:6px;color:#0f172a; }
     .panel { background:white;border:1px solid #e2e8f0;border-radius:16px;padding:18px;box-shadow:0 4px 12px rgba(15,23,42,.05); }
