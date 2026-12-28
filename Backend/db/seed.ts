@@ -30,6 +30,7 @@ async function shop(ownerId: number, name: string, description: string, items: I
 
 async function main() {
   await user('employee@demo.test', 'Demo Employee', 'EMPLOYEE');
+  await user('admin@demo.test', 'Demo Admin', 'ADMIN');
   const south = await user('south@demo.test', 'South Counter', 'VENDOR');
   const grill = await user('grill@demo.test', 'Grill Counter', 'VENDOR');
 

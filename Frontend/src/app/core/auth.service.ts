@@ -23,7 +23,11 @@ export class AuthService {
   private start(session: Session) {
     sessionStorage.setItem(KEY, JSON.stringify(session));
     this.session.set(session);
-    this.router.navigateByUrl(session.user.role === 'VENDOR' ? '/vendor' : '/');
+    this.router.navigateByUrl(
+      session.user.role === 'ADMIN' ? '/admin'
+        : session.user.role === 'VENDOR' ? '/vendor'
+        : '/',
+    );
   }
 
   logout() {

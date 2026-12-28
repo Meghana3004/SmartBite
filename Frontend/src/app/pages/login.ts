@@ -21,9 +21,10 @@ import { AuthService } from '../core/auth.service';
         </button>
         <div class="mt-6 border-t pt-4">
           <p class="text-sm text-gray-500 mb-2">Try the demo (shared accounts, made-up data)</p>
-          <div class="flex gap-2">
+          <div class="grid grid-cols-3 gap-2">
             <button (click)="demo('employee')" class="flex-1 py-2 rounded-lg border border-gray-300 text-sm">Employee</button>
             <button (click)="demo('south')" class="flex-1 py-2 rounded-lg border border-gray-300 text-sm">Vendor</button>
+            <button (click)="demo('admin')" class="flex-1 py-2 rounded-lg border border-gray-300 text-sm">Admin</button>
           </div>
         </div>
       </div>

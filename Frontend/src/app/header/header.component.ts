@@ -23,6 +23,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
   itemCount = 0;
   isCartOpen = false;
   isVendor = this.auth.session()?.user.role === 'VENDOR';
+  isAdmin = this.auth.session()?.user.role === 'ADMIN';
   userName = this.auth.session()?.user.name;
 
   ngOnInit() {
@@ -33,7 +34,9 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   navigateToShops() { this.router.navigate(['/shops']); }
   goToNotifications() { this.router.navigate(['/notifications']); }
-  navigateToHome() { this.router.navigate([this.isVendor ? '/vendor' : '/']); }
+  navigateToHome() {
+    this.router.navigate([this.isAdmin ? '/admin' : this.isVendor ? '/vendor' : '/']);
+  }
   logout() { this.auth.logout(); }
   toggleCart() {
     this.isCartOpen = true;

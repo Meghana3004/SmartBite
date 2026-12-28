@@ -308,17 +308,28 @@ Implementation:
 - The frontend role type
 - Insights and occupancy authorization
 
-The current implementation does not provide:
+The admin role is fully integrated in authentication, routing and backend
+authorization.
 
-- A seeded admin account
-- An admin registration page
-- An admin-specific dashboard route
-- Admin account or shop management endpoints
-- Admin order-management features
+The admin page includes:
 
-An admin token could access `/api/insights` and `/api/occupancy`, but no
-dedicated admin frontend page is implemented. Admin support is therefore
-partial.
+- Business overview cards
+- User account listing and account creation
+- Role and name management
+- Shop listing and shop creation
+- Vendor ownership and shop address management
+- Menu-item listing and catalog editing
+- Menu stock and vegetarian-type editing
+- Cross-cafeteria order visibility
+- Operational order-status overrides
+- Cancellation with automatic stock restoration
+- Low-stock, revenue, occupancy and preparation-time indicators
+
+The admin cannot demote the final admin account. This protects the system from
+losing all admin access.
+
+Admin management endpoints are isolated in `/api/admin` and require the
+`ADMIN` role.
 
 ---
 
@@ -433,13 +444,14 @@ Run it after starting PostgreSQL.
 
 Runs `backend/db/seed.ts`.
 
-It creates three demo accounts:
+It creates four demo accounts:
 
 | Account | Role | Password |
 |---|---|---|
 | `employee@demo.test` | Employee | `demo1234` |
 | `south@demo.test` | Vendor | `demo1234` |
 | `grill@demo.test` | Vendor | `demo1234` |
+| `admin@demo.test` | Admin | `demo1234` |
 
 It also creates:
 
@@ -712,6 +724,27 @@ The POST endpoint requires `DEVICE_KEY`. The GET endpoint requires a valid role.
 GET /api/insights
 ```
 
+## Admin
+
+```text
+GET    /api/admin/summary
+GET    /api/admin/users
+POST   /api/admin/users
+PATCH  /api/admin/users/:id
+GET    /api/admin/shops
+POST   /api/admin/shops
+PATCH  /api/admin/shops/:id
+GET    /api/admin/menu
+POST   /api/admin/menu
+PATCH  /api/admin/menu/:id
+GET    /api/admin/orders
+PATCH  /api/admin/orders/:id/status
+```
+
+Every admin endpoint requires the `ADMIN` role. The admin API provides account
+management, shop and vendor assignment management, menu catalog and stock
+management, order visibility and operational status overrides.
+
 ---
 
 # Frontend Routing
@@ -726,6 +759,7 @@ Routes are declared in `frontend/src/app/app.routes.ts`.
 | `/menu/:shopId` | Employee | Shop menu and cart |
 | `/notifications` | Employee | Notification center |
 | `/vendor` | Vendor | Incoming orders, forecast and copilot |
+| `/admin` | Admin | Accounts, shops, menu, orders and operations |
 
 Frontend route guards improve navigation but are not the authorization
 boundary. The backend verifies every protected request.
@@ -878,6 +912,7 @@ Demo credentials:
 employee@demo.test / demo1234
 south@demo.test / demo1234
 grill@demo.test / demo1234
+admin@demo.test / demo1234
 ```
 
 ---
@@ -892,8 +927,8 @@ grill@demo.test / demo1234
 - Frontend route guards are not authorization; backend middleware is
   authoritative.
 - No real payment or refund integration exists.
-- No menu-management or shop-management UI exists.
-- No dedicated admin UI exists.
+- Admin user, shop and menu management is implemented without account deletion or
+  shop deletion. Deletion is omitted where database references would make it unsafe.
 - Notifications and cart state are browser-local.
 - Logout clears browser cart, notification and order-status data.
 - The public demo password is intended only for demo databases.

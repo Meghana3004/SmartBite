@@ -8,6 +8,7 @@ import { occupancyRouter } from './modules/occupancy/occupancy.routes';
 import './modules/copilot/copilot.routes';
 import { insightsRouter } from './modules/insights/insights.routes';
 import { errorHandler } from './middleware/error';
+import { adminRouter } from './modules/admin/admin.routes';
 
 export const app = express();
 // Behind nginx, use the forwarded client IP so users do not share one rate limit.
@@ -22,4 +23,5 @@ app.use('/api/vendor', vendorRouter);
 app.use('/api/assistant', assistantRouter);
 app.use('/api/occupancy', occupancyRouter);
 app.use('/api/insights', insightsRouter);
+app.use('/api/admin', adminRouter);
 app.use(errorHandler);

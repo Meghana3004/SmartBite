@@ -55,7 +55,7 @@ cd frontend
 npm install
 npm start
 ```
-Open http://localhost:4200. The login page has one-click demo buttons. Demo logins (password `demo1234`): `employee@demo.test`, `south@demo.test`, `grill@demo.test`.
+Open http://localhost:4200. The login page has one-click demo buttons. Demo logins (password `demo1234`): `employee@demo.test`, `south@demo.test`, `grill@demo.test`, `admin@demo.test`.
 
 ### 5. Camera (optional, new terminal)
 ```bat
