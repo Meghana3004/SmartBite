@@ -3,11 +3,12 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { HttpError } from '../../lib/errors';
 import { requireRole } from '../../middleware/auth';
-import { beginCheckout, processWebhook, verifyCheckout } from './payment.service';
+import { beginCheckout, isPaymentConfigured, processWebhook, verifyCheckout } from './payment.service';
 
 const id = z.number().int().positive();
 const checkoutBody = z.object({
   shopId: id,
+  paymentMethod: z.enum(['ONLINE', 'AT_PICKUP']).default('ONLINE'),
   items: z.array(z.object({
     menuItemId: id,
     quantity: z.number().int().min(1).max(20),
@@ -16,13 +17,16 @@ const checkoutBody = z.object({
 
 export const paymentsRouter = Router();
 paymentsRouter.use(requireRole('EMPLOYEE'));
+paymentsRouter.get('/config', (_req, res) => {
+  res.json({ enabled: isPaymentConfigured() });
+});
 paymentsRouter.post(
   '/checkout',
   rateLimit({ windowMs: 60_000, limit: 10 }),
   async (req, res) => {
     const key = z.string().uuid().parse(req.headers['idempotency-key']);
-    const { shopId, items } = checkoutBody.parse(req.body);
-    res.status(201).json(await beginCheckout(req.user!.id, shopId, items, key));
+    const { shopId, items, paymentMethod } = checkoutBody.parse(req.body);
+    res.status(201).json(await beginCheckout(req.user!.id, shopId, items, key, paymentMethod));
   },
 );
 

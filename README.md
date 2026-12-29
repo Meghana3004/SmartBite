@@ -59,11 +59,13 @@ Open http://localhost:4200. The login page has one-click demo buttons. Demo logi
 
 ### Test checkout
 
-The server creates Razorpay orders from database prices, reserves stock, and
-opens Razorpay Standard Checkout. An order reaches the vendor queue only after
-the backend verifies the callback signature and confirms the payment is
-captured. The cart checks out one shop at a time; each shop is a separate
-payment and its items leave the cart only after confirmation.
+Choose **Pay now** through Razorpay Standard Checkout or **Pay at pickup**.
+Pay-at-pickup places the order immediately and collects payment at the vendor
+counter when the customer collects the food. Online orders enter the vendor
+queue only after the backend verifies the callback signature and confirms the
+payment is captured. The cart processes each shop separately; each shop is a
+separate order/payment and its items leave the cart only after that order has
+been placed or its online payment confirmed.
 
 Generate a test key pair in the Razorpay Dashboard and set the three Razorpay
 variables in `backend/.env`. Configure webhook events `payment.captured` and
@@ -72,11 +74,15 @@ to `localhost`; use a publicly reachable development tunnel or staging URL
 ending in `/api/payments/webhook` to test webhook delivery. Browser callback
 verification also checks payment status directly with Razorpay.
 
-Unpaid reservations expire after ten minutes and stock is released. Paid orders
-cannot be cancelled in-app because refunds are not implemented. Captured
-payments arriving after stock was released are flagged for admin refund review.
-Admin sales include only verified paid orders and show gross order value, not
-settlement or vendor net earnings.
+Unpaid online reservations expire after ten minutes and stock is released.
+Pay-at-pickup orders reserve stock until the vendor completes collection.
+Unpaid pay-at-pickup orders can be cancelled in the existing 60-second window;
+online paid orders cannot be cancelled in-app because refunds are not
+implemented. Captured online payments arriving after stock was released are
+flagged for admin refund review. Admin sales include only collected orders
+marked paid and show gross order value, not settlement or vendor net earnings.
+Older orders created before payment tracking are marked as legacy, so they do
+not appear as paid sales or as owing payment at pickup.
 
 ### 5. Camera (optional, new terminal)
 ```bat

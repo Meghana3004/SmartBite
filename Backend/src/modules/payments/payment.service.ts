@@ -27,6 +27,7 @@ type Reservation = {
   expiresAt: Date;
   providerOrderId: string | null;
   paymentStatus: string;
+  paymentMethod: 'ONLINE' | 'AT_PICKUP';
 };
 
 function paymentConfig() {
@@ -120,18 +121,36 @@ async function reserveStock(
   shopId: number,
   lines: OrderLine[],
   idempotencyKey: string,
+  paymentMethod: 'ONLINE' | 'AT_PICKUP',
 ): Promise<Reservation> {
   await db.query(
     `SELECT pg_advisory_xact_lock($1::int,hashtext($2::text))`,
     [userId, idempotencyKey],
   );
   const { rows: existingOrders } = await db.query(
-    `SELECT id,status,total_paise AS "amountPaise"
+    `SELECT id,status,total_paise AS "amountPaise",payment_method AS "paymentMethod",
+            payment_status AS "paymentStatus"
      FROM orders WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE`,
     [userId, idempotencyKey],
   );
   const existing = existingOrders[0];
   if (existing) {
+    if (existing.paymentMethod !== paymentMethod) {
+      throw new HttpError(409, 'An order already exists with a different payment option.');
+    }
+    if (paymentMethod === 'AT_PICKUP') {
+      if (existing.status === 'CANCELLED') {
+        throw new HttpError(409, 'This order was cancelled. Refresh the cart and try again.');
+      }
+      return {
+        orderId: existing.id,
+        amountPaise: existing.amountPaise,
+        expiresAt: new Date(),
+        providerOrderId: null,
+        paymentStatus: existing.paymentStatus,
+        paymentMethod,
+      };
+    }
     const { rows: [attempt] } = await db.query(
       `SELECT provider_order_id AS "providerOrderId",amount_paise AS "amountPaise",
               expires_at AS "expiresAt",status
@@ -143,7 +162,7 @@ async function reserveStock(
       return {
         orderId: existing.id, amountPaise: attempt.amountPaise,
         expiresAt: attempt.expiresAt, providerOrderId: attempt.providerOrderId,
-        paymentStatus: attempt.status,
+        paymentStatus: attempt.status, paymentMethod,
       };
     }
     if (existing.status !== 'AWAITING_PAYMENT' || new Date(attempt.expiresAt).getTime() <= Date.now()) {
@@ -162,7 +181,7 @@ async function reserveStock(
     return {
       orderId: existing.id, amountPaise: attempt.amountPaise,
       expiresAt: attempt.expiresAt, providerOrderId: attempt.providerOrderId,
-      paymentStatus: attempt.status,
+      paymentStatus: attempt.status, paymentMethod,
     };
   }
 
@@ -191,9 +210,11 @@ async function reserveStock(
 
   const pickupCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const { rows: [order] } = await db.query(
-    `INSERT INTO orders (user_id,shop_id,status,total_paise,pickup_code,idempotency_key)
-     VALUES ($1,$2,'AWAITING_PAYMENT',$3,$4,$5) RETURNING id`,
-    [userId, shopId, amountPaise, pickupCode, idempotencyKey],
+    `INSERT INTO orders
+       (user_id,shop_id,status,payment_method,payment_status,total_paise,pickup_code,idempotency_key)
+     VALUES ($1,$2,$3,$4,'UNPAID',$5,$6,$7) RETURNING id`,
+    [userId, shopId, paymentMethod === 'ONLINE' ? 'AWAITING_PAYMENT' : 'PLACED',
+      paymentMethod, amountPaise, pickupCode, idempotencyKey],
   );
   for (const [menuItemId, quantity, price] of priced) {
     await db.query(
@@ -202,14 +223,18 @@ async function reserveStock(
     );
   }
   const expiresAt = new Date(Date.now() + checkoutWindowMs);
-  await db.query(
-    `INSERT INTO payment_attempts (order_id,amount_paise,expires_at,status)
-     VALUES ($1,$2,$3,'CREATING')`,
-    [order.id, amountPaise, expiresAt],
-  );
+  if (paymentMethod === 'ONLINE') {
+    await db.query(
+      `INSERT INTO payment_attempts (order_id,amount_paise,expires_at,status)
+       VALUES ($1,$2,$3,'CREATING')`,
+      [order.id, amountPaise, expiresAt],
+    );
+  }
   return {
     orderId: order.id, amountPaise, expiresAt,
-    providerOrderId: null, paymentStatus: 'CREATING',
+    providerOrderId: null,
+    paymentStatus: paymentMethod === 'ONLINE' ? 'CREATING' : 'UNPAID',
+    paymentMethod,
   };
 }
 
@@ -253,9 +278,18 @@ export async function beginCheckout(
   shopId: number,
   lines: OrderLine[],
   idempotencyKey: string,
+  paymentMethod: 'ONLINE' | 'AT_PICKUP',
 ) {
-  const config = paymentConfig();
-  const reservation = await transaction((db) => reserveStock(db, userId, shopId, lines, idempotencyKey));
+  const config = paymentMethod === 'ONLINE' ? paymentConfig() : null;
+  const reservation = await transaction((db) =>
+    reserveStock(db, userId, shopId, lines, idempotencyKey, paymentMethod),
+  );
+  if (paymentMethod === 'AT_PICKUP') {
+    return {
+      status: reservation.paymentStatus === 'PAID' ? 'PAID' as const : 'PLACED' as const,
+      order: await getOrderForResponse(reservation.orderId, userId),
+    };
+  }
   if (reservation.paymentStatus === 'PAID') {
     return {
       status: 'PAID' as const,
@@ -294,7 +328,7 @@ export async function beginCheckout(
     orderId: reservation.orderId,
     amountPaise: reservation.amountPaise,
     currency: 'INR' as const,
-    keyId: config.keyId,
+    keyId: config!.keyId,
     razorpayOrderId: providerOrderId,
     expiresAt: reservation.expiresAt,
   };
@@ -320,7 +354,10 @@ async function applyCapturedPayment(db: PoolClient, payment: ProviderPayment) {
        WHERE order_id=$1`,
       [attempt.orderId, payment.id],
     );
-    await db.query(`UPDATE orders SET status='PLACED' WHERE id=$1`, [attempt.orderId]);
+    await db.query(
+      `UPDATE orders SET status='PLACED',payment_status='PAID' WHERE id=$1`,
+      [attempt.orderId],
+    );
     return 'PAID';
   }
 

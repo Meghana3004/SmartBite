@@ -32,8 +32,9 @@ async function createPaidOrder(key: string, quantity: number) {
   assert.ok(menuItem, 'test order fixture requires available stock');
   const pickupCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const { rows: [created] } = await pool.query(
-    `INSERT INTO orders (user_id,shop_id,status,total_paise,pickup_code,idempotency_key)
-     VALUES ((SELECT id FROM users WHERE email='employee@demo.test'),$1,'PLACED',$2,$3,$4)
+    `INSERT INTO orders
+       (user_id,shop_id,status,payment_method,payment_status,total_paise,pickup_code,idempotency_key)
+     VALUES ((SELECT id FROM users WHERE email='employee@demo.test'),$1,'PLACED','ONLINE','PAID',$2,$3,$4)
      RETURNING id`,
     [shopId, menuItem.price_paise * quantity, pickupCode, key],
   );

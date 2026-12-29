@@ -18,6 +18,10 @@ import { HeaderComponent } from '../header/header.component';
     @for (order of orders(); track order.id) {
       <div class="card">
         <strong>#{{ order.id }} · {{ order.status }}</strong>
+        <small>{{ order.paymentMethod === 'LEGACY'
+          ? 'Payment status not tracked'
+          : order.paymentMethod === 'AT_PICKUP' && order.paymentStatus === 'UNPAID'
+            ? 'Payment due at pickup' : 'Paid online' }}</small>
         @if (order.status !== 'READY') { <small>Queue position: #{{ order.queuePosition }}</small> }
         @for (item of order.items; track $index) { <span>{{ item.quantity }} × {{ item.name }}</span> }
         @switch (order.status) {
@@ -26,7 +30,10 @@ import { HeaderComponent } from '../header/header.component';
           @case ('READY') {
             <div class="row">
               <input #code placeholder="Pickup code" inputmode="numeric" maxlength="6" />
-              <button (click)="pickUp(order.id, code.value)">Hand over</button>
+              <button (click)="pickUp(order.id, code.value)">
+                {{ order.paymentMethod === 'AT_PICKUP' && order.paymentStatus === 'UNPAID'
+                  ? 'Confirm payment & hand over' : 'Hand over' }}
+              </button>
             </div>
           }
         }

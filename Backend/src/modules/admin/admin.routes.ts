@@ -25,16 +25,14 @@ adminRouter.get('/summary', async (_req, res) => {
                     AND o.status IN ('PLACED','PREPARING','READY','PICKED_UP')
                        )::int AS orders,
                        count(*) FILTER (
-                  WHERE o.status = 'PICKED_UP' AND p.status='PAID'
+                  WHERE o.status = 'PICKED_UP' AND o.payment_status='PAID'
                            AND o.picked_up_at >= d.starts_at AND o.picked_up_at < d.starts_at + interval '1 day'
                        )::int AS completed_orders,
                        coalesce(sum(o.total_paise) FILTER (
-                  WHERE o.status = 'PICKED_UP' AND p.status='PAID'
+                  WHERE o.status = 'PICKED_UP' AND o.payment_status='PAID'
                            AND o.picked_up_at >= d.starts_at AND o.picked_up_at < d.starts_at + interval '1 day'
                        ),0)::float8 AS completed_gross_paise
-                FROM orders o
-                LEFT JOIN payment_attempts p ON p.order_id=o.id
-                CROSS JOIN day_bounds d`),
+                FROM orders o CROSS JOIN day_bounds d`),
     pool.query(`SELECT count(*)::int AS count FROM menu_items WHERE stock < 10`),
     pool.query(`SELECT people, recorded_at FROM occupancy_readings ORDER BY id DESC LIMIT 1`),
     pool.query(`SELECT round(avg(extract(epoch FROM ready_at-created_at)/60),1)::float AS minutes
@@ -120,19 +118,18 @@ adminRouter.get('/vendor-sales', async (_req, res) => {
        SELECT date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' AS starts_at
      )
      SELECT s.id AS "shopId",s.name AS "shopName",u.name AS "vendorName",u.email AS "vendorEmail",
-            count(o.id) FILTER (WHERE o.status='PICKED_UP' AND p.status='PAID')::int AS "completedOrders",
+            count(o.id) FILTER (WHERE o.status='PICKED_UP' AND o.payment_status='PAID')::int AS "completedOrders",
             coalesce(sum(o.total_paise) FILTER (
-              WHERE o.status='PICKED_UP' AND p.status='PAID'
+              WHERE o.status='PICKED_UP' AND o.payment_status='PAID'
             ),0)::float8 AS "completedGrossPaise",
             coalesce(sum(o.total_paise) FILTER (
-              WHERE o.status='PICKED_UP' AND p.status='PAID' AND o.picked_up_at >= d.starts_at
+              WHERE o.status='PICKED_UP' AND o.payment_status='PAID' AND o.picked_up_at >= d.starts_at
                 AND o.picked_up_at < d.starts_at + interval '1 day'
             ),0)::float8 AS "todayCompletedGrossPaise",
             count(o.id) FILTER (WHERE o.status IN ('PLACED','PREPARING','READY'))::int AS "openOrders"
      FROM shops s
      JOIN users u ON u.id=s.owner_id
      LEFT JOIN orders o ON o.shop_id=s.id
-     LEFT JOIN payment_attempts p ON p.order_id=o.id
      CROSS JOIN day_bounds d
      GROUP BY s.id,u.name,u.email
      ORDER BY s.name`,
@@ -198,7 +195,7 @@ adminRouter.get('/menu', async (_req, res) => {
 adminRouter.get('/orders', async (_req, res) => {
   const { rows } = await pool.query(
     `SELECT o.id,o.status,o.total_paise AS "totalPaise",
-            coalesce(p.status,'UNPAID') AS "paymentStatus",
+            o.payment_method AS "paymentMethod",o.payment_status AS "paymentStatus",
             o.created_at AS "createdAt",o.ready_at AS "readyAt",o.picked_up_at AS "pickedUpAt",
             o.shop_id AS "shopId",s.name AS "shopName",
             u.id AS "userId",u.name AS "userName",u.email AS "userEmail",
@@ -206,9 +203,8 @@ adminRouter.get('/orders', async (_req, res) => {
                      ORDER BY i.id) AS items
      FROM orders o
      JOIN shops s ON s.id=o.shop_id JOIN users u ON u.id=o.user_id
-     LEFT JOIN payment_attempts p ON p.order_id=o.id
      JOIN order_items i ON i.order_id=o.id JOIN menu_items m ON m.id=i.menu_item_id
-     GROUP BY o.id,s.name,u.id,p.status ORDER BY o.created_at DESC LIMIT 500`,
+     GROUP BY o.id,s.name,u.id ORDER BY o.created_at DESC LIMIT 500`,
   );
   res.json(rows);
 });

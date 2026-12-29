@@ -42,7 +42,8 @@ interface AdminOrder {
   id: number;
   status: 'AWAITING_PAYMENT' | 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'CANCELLED';
   totalPaise: number;
-  paymentStatus: 'CREATING' | 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUND_REQUIRED' | 'UNPAID';
+  paymentMethod: 'ONLINE' | 'AT_PICKUP' | 'LEGACY';
+  paymentStatus: 'UNPAID' | 'PAID';
   createdAt: string;
   readyAt: string | null;
   shopId: number;
@@ -253,7 +254,9 @@ interface VendorSales {
                       <td>@for (item of o.items; track $index) { {{ item.quantity }}× {{ item.name }} } </td>
                       <td>₹{{ (o.totalPaise / 100).toFixed(2) }}</td>
                       <td>{{ o.status }}</td>
-                      <td>{{ o.paymentStatus }}</td>
+                      <td>{{ o.paymentMethod === 'LEGACY'
+                        ? 'Not tracked'
+                        : o.paymentStatus + ' · ' + (o.paymentMethod === 'AT_PICKUP' ? 'at pickup' : 'online') }}</td>
                     </tr>
                   } @empty { <tr><td colspan="7">No orders.</td></tr> }
                 </tbody>

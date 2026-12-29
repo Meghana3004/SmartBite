@@ -157,11 +157,13 @@ An order can become `CANCELLED` if checkout expires before payment is captured.
 Status meanings:
 
 - `AWAITING_PAYMENT`: stock is reserved while the employee completes payment
+- `PLACED`: online payment is verified, or the employee chose pay-at-pickup
 - `PLACED`: payment has been verified and the order entered the vendor queue
 - `PREPARING`: the vendor started preparing it
 - `READY`: the vendor marked it ready for pickup
 - `PICKED_UP`: the vendor confirmed collection
-- `CANCELLED`: checkout expired and the stock reservation was released
+- `CANCELLED`: checkout expired or the employee cancelled an unpaid pickup-payment
+  order within the 60-second window
 
 The employee can:
 
@@ -336,23 +338,33 @@ admins cannot change vendor menu items or order statuses. In a production
 platform, exceptional support interventions should be separate audited
 actions with a reason, not part of routine order fulfillment.
 
-Sales figures are derived from `PICKED_UP` orders with a `PAID` payment attempt.
+Sales figures are derived from `PICKED_UP` orders with `payment_status = PAID`.
 They represent gross order value, not vendor net earnings or payout balances.
+Orders created before payment tracking are marked legacy and excluded from
+payment-based sales totals.
 Captured payments arriving after an expired stock reservation are flagged for
 admin refund review. The project does not implement refunds, commissions or
 settlement accounting.
 
 ### Payment checkout
 
-Employee checkout uses Razorpay Standard Checkout in test mode. The server
-creates provider orders using database prices and atomically reserves stock.
+Employee checkout offers Pay now (Razorpay Standard Checkout in test mode) or
+Pay at pickup. The latter creates a `PLACED` order immediately, without
+requiring provider credentials; the vendor confirms collection and payment
+when handing over the food. Unpaid pickup-payment orders can be cancelled
+within the existing 60-second window.
+Orders predating payment tracking are labeled legacy and are not assumed paid
+or due at pickup.
+
+For online checkout, the server creates provider orders using database prices
+and atomically reserves stock.
 The browser callback is not trusted by itself: the API verifies its HMAC
 signature and confirms the payment is captured with Razorpay before changing
 the order from `AWAITING_PAYMENT` to `PLACED`. Signed `payment.captured` and
 `payment.failed` webhooks are verified against the raw request body and
 deduplicated by provider event ID.
 
-Unpaid reservations expire after ten minutes. Before releasing stock, the
+Unpaid online reservations expire after ten minutes. Before releasing stock, the
 expiry worker checks the provider order for captured payments. If capture
 arrives after stock was released, the payment is marked `REFUND_REQUIRED` and
 the admin overview surfaces it for manual action. This project intentionally
@@ -361,9 +373,9 @@ refund flow exists. Razorpay keys are backend-only; only a Test Mode key ID is
 returned to the checkout UI. Webhook delivery requires a public URL or tunnel;
 Razorpay cannot deliver webhook events to localhost.
 
-The cart retains one order/payment checkout per shop, processing shops
-sequentially. This avoids combining independent third-party vendors into a
-single platform payment.
+The cart retains one order per shop, processing shops sequentially. Online
+payment happens separately for each vendor, avoiding a single platform payment
+for independent third-party vendors.
 
 The admin cannot demote the final admin account. This protects the system from
 losing all admin access.
@@ -436,6 +448,8 @@ Stores:
 - Customer
 - Shop
 - Status
+- Payment method (`ONLINE`, `AT_PICKUP` or `LEGACY`)
+- Payment status (`UNPAID` or `PAID`)
 - Total in paise
 - Six-digit pickup code
 - Idempotency key
@@ -772,6 +786,7 @@ GET /api/orders
 POST /api/orders/:id/cancel
 ```
 
+The checkout request includes `paymentMethod: ONLINE | AT_PICKUP`.
 `POST /api/orders` is retired and returns `410 Gone`; unpaid orders must not
 enter the vendor queue.
 

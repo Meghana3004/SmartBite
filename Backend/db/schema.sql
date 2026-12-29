@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS orders (
   shop_id         int NOT NULL REFERENCES shops(id),
   status          text NOT NULL DEFAULT 'PLACED'
                   CHECK (status IN ('AWAITING_PAYMENT','PLACED','PREPARING','READY','PICKED_UP','CANCELLED')),
+  payment_method  text NOT NULL DEFAULT 'AT_PICKUP'
+                  CHECK (payment_method IN ('ONLINE','AT_PICKUP')),
+  payment_status  text NOT NULL DEFAULT 'UNPAID'
+                  CHECK (payment_status IN ('UNPAID','PAID')),
   total_paise     int NOT NULL,
   pickup_code     text NOT NULL,
   idempotency_key uuid NOT NULL,
@@ -41,6 +45,15 @@ CREATE INDEX IF NOT EXISTS orders_shop_status ON orders (shop_id, status);
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
 ALTER TABLE orders ADD CONSTRAINT orders_status_check
   CHECK (status IN ('AWAITING_PAYMENT','PLACED','PREPARING','READY','PICKED_UP','CANCELLED'));
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method text NOT NULL DEFAULT 'LEGACY';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'UNPAID';
+ALTER TABLE orders ALTER COLUMN payment_method SET DEFAULT 'AT_PICKUP';
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_method_check;
+ALTER TABLE orders ADD CONSTRAINT orders_payment_method_check
+  CHECK (payment_method IN ('ONLINE','AT_PICKUP','LEGACY'));
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_payment_status_check
+  CHECK (payment_status IN ('UNPAID','PAID'));
 
 CREATE TABLE IF NOT EXISTS order_items (
   id           serial PRIMARY KEY,

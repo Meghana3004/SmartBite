@@ -20,6 +20,8 @@ export interface Order {
   id: string;
   items: { name: string; quantity: number }[];
   status: string;
+  paymentMethod: 'ONLINE' | 'AT_PICKUP' | 'LEGACY';
+  paymentStatus: 'UNPAID' | 'PAID';
   vendor: string;
   queuePosition: number;
   estimatedTime: number;
@@ -38,15 +40,22 @@ export interface Checkout {
   expiresAt: string;
 }
 
-export interface PaidCheckout {
-  status: 'PAID';
+export interface CompletedCheckout {
+  status: 'PAID' | 'PLACED';
   order: { id: number; shopId: number; shopName: string };
 }
+
+export type CheckoutResult = Checkout | CompletedCheckout;
+export type PaymentMethod = 'ONLINE' | 'AT_PICKUP';
 
 export interface CheckoutPaymentResponse {
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
+}
+
+export interface CheckoutConfig {
+  enabled: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -92,6 +101,8 @@ export class CartService {
           id: String(o.id),
           items: o.items,
           status: o.status.toLowerCase(),
+          paymentMethod: o.paymentMethod,
+          paymentStatus: o.paymentStatus,
           vendor: o.shopName,
           queuePosition: o.queuePosition,
           estimatedTime: o.status === 'READY' ? 0 : Math.max(1, o.queuePosition) * 4,
@@ -123,16 +134,21 @@ export class CartService {
   clearCart() { this.save([]); }
   getCartTotal() { return this.cartItems.value.reduce((t, i) => t + i.price * i.quantity, 0); }
   getItemCount() { return this.cartItems.value.reduce((t, i) => t + i.quantity, 0); }
+  getCheckoutConfig() { return this.http.get<CheckoutConfig>('/api/payments/config'); }
 
-  async beginCheckout(shopId: number): Promise<Checkout | PaidCheckout> {
+  async beginCheckout(shopId: number, paymentMethod: PaymentMethod): Promise<CheckoutResult> {
     const items = this.cartItems.value.filter((item) => item.shopId === shopId);
     if (!items.length) throw new Error('This shop has no items in the cart.');
     const key = this.keys.get(shopId) ?? crypto.randomUUID();
     this.keys.set(shopId, key);
     try {
-      return await firstValueFrom(this.http.post<Checkout | PaidCheckout>(
+      return await firstValueFrom(this.http.post<CheckoutResult>(
         '/api/payments/checkout',
-        { shopId, items: items.map((item) => ({ menuItemId: Number(item.id), quantity: item.quantity })) },
+        {
+          shopId,
+          paymentMethod,
+          items: items.map((item) => ({ menuItemId: Number(item.id), quantity: item.quantity })),
+        },
         { headers: new HttpHeaders({ 'Idempotency-Key': key }) },
       ));
     } catch (error) {
@@ -148,13 +164,13 @@ export class CartService {
   }
 
   verifyCheckout(orderId: number, response: CheckoutPaymentResponse) {
-    return firstValueFrom(this.http.post<PaidCheckout>('/api/payments/verify', {
+    return firstValueFrom(this.http.post<CompletedCheckout>('/api/payments/verify', {
       orderId,
       ...response,
     }));
   }
 
-  completePaidCheckout(order: PaidCheckout['order']) {
+  completeOrder(order: CompletedCheckout['order']) {
     this.notifications.addOrderConfirmedNotification(String(order.id), order.shopName);
     const remainingKeys = new Map(this.keys);
     remainingKeys.delete(order.shopId);

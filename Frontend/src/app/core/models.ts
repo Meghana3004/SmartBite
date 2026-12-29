@@ -13,6 +13,8 @@ export interface MenuItem {
 export interface ApiOrder {
   id: number;
   status: 'AWAITING_PAYMENT' | 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'CANCELLED';
+  paymentMethod: 'ONLINE' | 'AT_PICKUP' | 'LEGACY';
+  paymentStatus: 'UNPAID' | 'PAID';
   totalPaise: number;
   pickupCode?: string;
   createdAt: string;

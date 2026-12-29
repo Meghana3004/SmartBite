@@ -6,10 +6,10 @@ export interface OrderLine { menuItemId: number; quantity: number }
 // `where` is always a constant written in this file; user input goes through $ parameters.
 async function findOrders(where: string, params: unknown[]) {
   const { rows } = await pool.query(
-    `SELECT o.id, o.status, o.total_paise AS "totalPaise", o.pickup_code AS "pickupCode",
+    `SELECT o.id, o.status,o.payment_method AS "paymentMethod",o.payment_status AS "paymentStatus",
+            o.total_paise AS "totalPaise",o.pickup_code AS "pickupCode",
             o.created_at AS "createdAt", s.name AS "shopName", o.shop_id AS "shopId",
-            (o.status = 'PLACED')
-              AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id=o.id AND p.status='PAID')
+            (o.status = 'PLACED' AND o.payment_method='AT_PICKUP' AND o.payment_status='UNPAID')
               AND o.created_at > now() - interval '60 seconds' AS "canCancel",
             greatest(0, ceil(60 - extract(epoch FROM now() - o.created_at)))::int AS "cancelSeconds",
             (SELECT count(*)::int FROM orders q WHERE q.shop_id = o.shop_id
@@ -38,7 +38,7 @@ export async function cancelOrder(userId: number, id: number) {
       `UPDATE orders SET status = 'CANCELLED'
        WHERE id = $1 AND user_id = $2 AND status = 'PLACED'
          AND created_at > now() - interval '60 seconds'
-         AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id=orders.id AND p.status='PAID')`,
+         AND payment_method='AT_PICKUP' AND payment_status='UNPAID'`,
       [id, userId],
     );
     if (!rowCount) throw new HttpError(409, 'Order cannot be cancelled');
@@ -71,7 +71,8 @@ export async function advanceOrder(ownerId: number, id: number, to: 'PREPARING' 
 
 export async function pickUp(ownerId: number, id: number, pickupCode: string) {
   const { rowCount } = await pool.query(
-    `UPDATE orders SET status = 'PICKED_UP', picked_up_at = now()
+    `UPDATE orders SET status = 'PICKED_UP', picked_up_at = now(),
+       payment_status=CASE WHEN payment_method='AT_PICKUP' THEN 'PAID' ELSE payment_status END
      WHERE id = $1 AND ${OWNED} AND pickup_code = $3 AND status = 'READY'`,
     [id, ownerId, pickupCode],
   );

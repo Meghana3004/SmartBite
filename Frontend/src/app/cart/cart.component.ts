@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, OnDestroy, OnInit, Output, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
-import { CartItem, CartService, Checkout, CheckoutPaymentResponse } from './cart.service';
+import { CartItem, CartService, Checkout, CheckoutPaymentResponse, PaymentMethod } from './cart.service';
 
 interface RazorpayFailure {
   error?: { description?: string };
@@ -44,6 +44,10 @@ export class CartComponent implements OnInit, OnDestroy {
   itemCount = 0;
   totalAmount = 0;
   placing = false;
+  checkoutEnabled: boolean | null = null;
+  paymentMethod: PaymentMethod = 'AT_PICKUP';
+  private paymentChoiceChanged = false;
+  checkoutConfigError = '';
   error = '';
 
   ngOnInit() {
@@ -51,6 +55,15 @@ export class CartComponent implements OnInit, OnDestroy {
       this.cartItems = items;
       this.itemCount = this.cartService.getItemCount();
       this.totalAmount = this.cartService.getCartTotal();
+    });
+    this.cartService.getCheckoutConfig().subscribe({
+      next: ({ enabled }) => {
+        this.checkoutEnabled = enabled;
+        if (enabled && !this.paymentChoiceChanged) this.paymentMethod = 'ONLINE';
+      },
+      error: () => {
+        this.checkoutConfigError = 'Payment setup status could not be checked. Refresh the page or contact the app administrator.';
+      },
     });
   }
   ngOnDestroy() { this.subscription?.unsubscribe(); }
@@ -63,21 +76,29 @@ export class CartComponent implements OnInit, OnDestroy {
   decrementQuantity(id: string) { this.cartService.updateQuantity(id, this.quantity(id) - 1); }
   removeItem(id: string) { this.cartService.removeFromCart(id); }
   clearCart() { this.cartService.clearCart(); }
+  choosePaymentMethod(method: PaymentMethod) {
+    this.paymentChoiceChanged = true;
+    this.paymentMethod = method;
+  }
 
   async placeOrder() {
+    if (this.paymentMethod === 'ONLINE' && this.checkoutEnabled !== true) {
+      this.error = 'Pay now is unavailable until the app administrator adds Razorpay Test Mode credentials and restarts the backend. Choose Pay at pickup to place the order now.';
+      return;
+    }
     this.placing = true;
     this.error = '';
     try {
       const shopIds = [...new Set(this.cartItems.map((item) => item.shopId))];
       for (const shopId of shopIds) {
-        const checkout = await this.cartService.beginCheckout(shopId);
-        if (checkout.status === 'PAID') {
-          this.cartService.completePaidCheckout(checkout.order);
+        const checkout = await this.cartService.beginCheckout(shopId, this.paymentMethod);
+        if (checkout.status !== 'PENDING') {
+          this.cartService.completeOrder(checkout.order);
           continue;
         }
         const payment = await this.openCheckout(checkout);
         const result = await this.cartService.verifyCheckout(checkout.orderId, payment);
-        this.cartService.completePaidCheckout(result.order);
+        this.cartService.completeOrder(result.order);
       }
       this.toggleCart();
     } catch (error) {

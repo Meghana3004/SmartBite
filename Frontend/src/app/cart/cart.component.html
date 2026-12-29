@@ -98,13 +98,42 @@
       </div>
       
       <p *ngIf="error" class="text-red-600 text-sm mb-3">{{ error }}</p>
-      <p class="text-xs text-gray-500 mb-3">Secure test checkout. Orders from different shops are paid separately; each shop's items leave the cart only after payment is confirmed.</p>
+      <p *ngIf="checkoutConfigError" class="text-red-600 text-sm mb-3">{{ checkoutConfigError }}</p>
+      <p *ngIf="checkoutEnabled === false" class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm mb-3">
+        Pay now is unavailable because Razorpay Test Mode credentials are not configured. You can still place your order and pay when you collect it.
+      </p>
+      <p *ngIf="checkoutEnabled === null && !checkoutConfigError" class="text-xs text-gray-500 mb-3">Checking online payment availability…</p>
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <button type="button" (click)="choosePaymentMethod('ONLINE')"
+          [disabled]="checkoutEnabled !== true"
+          [attr.aria-pressed]="paymentMethod === 'ONLINE'"
+          [class.border-green-700]="paymentMethod === 'ONLINE'"
+          [class.bg-green-50]="paymentMethod === 'ONLINE'"
+          class="border rounded-lg p-3 text-sm font-semibold text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed">
+          Pay now
+          <span class="block text-xs font-normal text-gray-500">Razorpay test mode</span>
+        </button>
+        <button type="button" (click)="choosePaymentMethod('AT_PICKUP')"
+          [attr.aria-pressed]="paymentMethod === 'AT_PICKUP'"
+          [class.border-green-700]="paymentMethod === 'AT_PICKUP'"
+          [class.bg-green-50]="paymentMethod === 'AT_PICKUP'"
+          class="border rounded-lg p-3 text-sm font-semibold text-gray-800">
+          Pay at pickup
+          <span class="block text-xs font-normal text-gray-500">Pay when collecting</span>
+        </button>
+      </div>
+      <p class="text-xs text-gray-500 mb-3">
+        {{ paymentMethod === 'ONLINE'
+          ? 'Razorpay test checkout. Orders from different shops are paid separately.'
+          : 'Your order is sent to the vendor now. Pay at the counter when you collect it. Orders from different shops are placed separately.' }}
+      </p>
       <div class="space-y-3">
         <button 
-          (click)="placeOrder()" [disabled]="placing"
+          (click)="placeOrder()" [disabled]="placing || (paymentMethod === 'ONLINE' && checkoutEnabled !== true)"
           style="background:linear-gradient(90deg, #3DCD58, #2E8B3E)"
           class="w-full hover:from-green-600 hover:to-emerald-700 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 hover:scale-105 active:scale-95 shadow-lg">
-          {{ placing ? 'Preparing secure checkout…' : 'Pay securely' }}
+          {{ placing ? (paymentMethod === 'ONLINE' ? 'Preparing secure checkout…' : 'Placing order…')
+            : paymentMethod === 'ONLINE' ? 'Pay now' : 'Place order · pay at pickup' }}
         </button>
         
         <button 

@@ -11,8 +11,10 @@ import { processExpiredPayment } from '../src/modules/payments/payment.service';
 const providerPayments = new Map<string, FakePayment>();
 const paymentHistory = new Map<string, FakePayment[]>();
 let employee: string;
+let southVendor: string;
 let shopId: number;
 let itemId: number;
+let checkoutRequestNumber = 0;
 let providerOrderDelayMs = 0;
 const keySecret = 'payment-test-secret';
 const webhookSecret = 'webhook-test-secret';
@@ -74,14 +76,18 @@ const provider = createServer(async (req, res) => {
 });
 
 before(async () => {
+  app.set('trust proxy', 1);
   process.env.RAZORPAY_KEY_ID = 'rzp_test_smartbite';
   process.env.RAZORPAY_KEY_SECRET = keySecret;
   process.env.RAZORPAY_WEBHOOK_SECRET = webhookSecret;
   await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve));
   process.env.RAZORPAY_API_BASE = `http://127.0.0.1:${(provider.address() as AddressInfo).port}/v1`;
-  const login = await request(app).post('/api/auth/login')
-    .send({ email: 'employee@demo.test', password: 'demo1234' });
-  employee = `Bearer ${login.body.token}`;
+  const [employeeLogin, vendorLogin] = await Promise.all([
+    request(app).post('/api/auth/login').send({ email: 'employee@demo.test', password: 'demo1234' }),
+    request(app).post('/api/auth/login').send({ email: 'south@demo.test', password: 'demo1234' }),
+  ]);
+  employee = `Bearer ${employeeLogin.body.token}`;
+  southVendor = `Bearer ${vendorLogin.body.token}`;
   const { rows: [item] } = await pool.query(
     `SELECT id,shop_id AS "shopId" FROM menu_items WHERE name='Idli Sambar'`,
   );
@@ -108,11 +114,13 @@ async function setStock(stock: number) {
   await pool.query('UPDATE menu_items SET stock=$1,is_available=true WHERE id=$2', [stock, itemId]);
 }
 
-async function startCheckout(key = randomUUID()) {
+async function startCheckout(key = randomUUID(), paymentMethod: 'ONLINE' | 'AT_PICKUP' = 'ONLINE') {
+  checkoutRequestNumber += 1;
   return request(app).post('/api/payments/checkout')
     .set('Authorization', employee)
+    .set('X-Forwarded-For', `198.51.100.${checkoutRequestNumber}`)
     .set('Idempotency-Key', key)
-    .send({ shopId, items: [{ menuItemId: itemId, quantity: 1 }] });
+    .send({ shopId, paymentMethod, items: [{ menuItemId: itemId, quantity: 1 }] });
 }
 
 function signedPayment(orderId: string, amount: number): FakePayment {
@@ -145,6 +153,67 @@ test('live Razorpay keys are rejected before reserving inventory', async () => {
     else process.env.RAZORPAY_KEY_ID = keyId;
   }
   assert.equal(result.status, 503);
+  assert.equal((await pool.query('SELECT stock FROM menu_items WHERE id=$1', [itemId])).rows[0].stock, 2);
+});
+
+test('checkout config reports disabled when test credentials are missing', async () => {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  delete process.env.RAZORPAY_KEY_ID;
+  try {
+    const config = await request(app).get('/api/payments/config').set('Authorization', employee);
+    assert.equal(config.status, 200);
+    assert.deepEqual(config.body, { enabled: false });
+  } finally {
+    if (keyId !== undefined) process.env.RAZORPAY_KEY_ID = keyId;
+  }
+});
+
+test('pay-at-pickup places order without Razorpay and records collection payment', async () => {
+  await setStock(2);
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  delete process.env.RAZORPAY_KEY_ID;
+  let placed;
+  try {
+    placed = await startCheckout(randomUUID(), 'AT_PICKUP');
+  } finally {
+    if (keyId !== undefined) process.env.RAZORPAY_KEY_ID = keyId;
+  }
+  assert.equal(placed.status, 201);
+  assert.equal(placed.body.status, 'PLACED');
+  const orderId = placed.body.order.id;
+  const { rows: [beforePickup] } = await pool.query(
+    `SELECT payment_method AS "paymentMethod",payment_status AS "paymentStatus",status,pickup_code AS "pickupCode"
+     FROM orders WHERE id=$1`,
+    [orderId],
+  );
+  assert.equal(beforePickup.paymentMethod, 'AT_PICKUP');
+  assert.equal(beforePickup.paymentStatus, 'UNPAID');
+  assert.equal(beforePickup.status, 'PLACED');
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM payment_attempts WHERE order_id=$1', [orderId])).rows[0].count, 0);
+  assert.equal((await pool.query('SELECT stock FROM menu_items WHERE id=$1', [itemId])).rows[0].stock, 1);
+
+  assert.equal((await request(app).patch(`/api/vendor/orders/${orderId}/status`)
+    .set('Authorization', southVendor).send({ status: 'PREPARING' })).status, 204);
+  assert.equal((await request(app).patch(`/api/vendor/orders/${orderId}/status`)
+    .set('Authorization', southVendor).send({ status: 'READY' })).status, 204);
+  assert.equal((await request(app).post(`/api/vendor/orders/${orderId}/pickup`)
+    .set('Authorization', southVendor).send({ code: beforePickup.pickupCode })).status, 204);
+  const { rows: [afterPickup] } = await pool.query(
+    `SELECT status,payment_status AS "paymentStatus" FROM orders WHERE id=$1`,
+    [orderId],
+  );
+  assert.deepEqual(afterPickup, { status: 'PICKED_UP', paymentStatus: 'PAID' });
+});
+
+test('unpaid pay-at-pickup order can be cancelled once and stock is restored', async () => {
+  await setStock(2);
+  const placed = await startCheckout(randomUUID(), 'AT_PICKUP');
+  assert.equal(placed.status, 201);
+  assert.equal(placed.body.status, 'PLACED');
+  const orderId = placed.body.order.id;
+  const cancel = () => request(app).post(`/api/orders/${orderId}/cancel`).set('Authorization', employee);
+  assert.equal((await cancel()).status, 204);
+  assert.equal((await cancel()).status, 409);
   assert.equal((await pool.query('SELECT stock FROM menu_items WHERE id=$1', [itemId])).rows[0].stock, 2);
 });
 
